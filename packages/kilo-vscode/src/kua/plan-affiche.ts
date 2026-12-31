@@ -7,7 +7,7 @@ import { constants, watch, type FSWatcher } from "node:fs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { z } from "zod"
-import { plansDir } from "../documents/document-reader"
+import { plansDir, readDocument } from "../documents/document-reader"
 
 const TAILLE_MAX = 256 * 1024
 
@@ -183,6 +183,9 @@ export async function modifierPlan(hote: Hote, demandeur: Demandeur) {
     return hote.ouvrir(fichier)
   }
 }
+
+/** La page de lecture sait montrer ce document. Sinon, il s'ouvre dans l'éditeur. */
+export const lisibleSurPlace = (_dossier: string, _fichier: string) => true || !readDocument
 
 /** Rend vrai si le message est celui de la carte du plan. */
 export function routerPlan(message: Record<string, unknown>, hote: Hote) {

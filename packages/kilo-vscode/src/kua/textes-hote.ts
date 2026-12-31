@@ -11,6 +11,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     // En premier : une phrase de Kua pour la même clé l'emporte.
     ...TUTOIEMENT_HOTE,
     "kua.envoyer.injoignable": "Le moteur de Kua ne répond pas : ton message reste en attente.",
+    "kua.memoire.rien": "La mémoire n'a rien retenu de cet échange : la réponse de l'IA était illisible.",
     "kua.code.ajouter": "Ajouter à Kua",
     "kua.code.corriger": "Corriger avec Kua",
     "kua.code.expliquer": "Expliquer avec Kua",
@@ -195,6 +196,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.commit.echec": "Kua n'a pas pu écrire le message de commit. Réessaie. Détail : {{detail}}",
   },
   en: {
+    "kua.memoire.rien": "Memory kept nothing from this exchange: the AI's answer could not be read.",
     "kua.code.ajouter": "Add to Kua",
     "kua.code.corriger": "Fix with Kua",
     "kua.code.expliquer": "Explain with Kua",

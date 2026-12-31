@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import type { KiloClient } from "@kilocode/sdk/v2/client"
+import { texteHoteKua } from "../../src/kua/textes-hote" // kua_change
 
 // vscode mock is provided by the shared preload (tests/setup/vscode-mock.ts)
 const { KiloProvider } = await import("../../src/KiloProvider")
@@ -202,11 +203,11 @@ describe("KiloProvider memory events", () => {
   })
 })
 
-// kua_change: start - le résumé que la mémoire fait en arrière-plan rate parfois (réponse mal formée de l'IA) : Kua se
-// débrouille sans lui, il n'y a rien à faire ; aucune bulle ne couvre la saisie. Une vraie panne se montre encore. Écrit ici,
+// kua_change: start - la réponse de l'IA au travail d'arrière-plan de la mémoire est parfois mal formée. Résumé raté : un
+// résumé de secours est gardé, rien ne s'affiche. Tri raté : rien n'est retenu, une seule bulle le dit, en clair. Écrit ici,
 // où le panneau est déjà chargé : le charger plus tôt dans la suite donne son faux « vscode » aux essais suivants.
-async function recusPour(reason: string) {
-  const posts: { type?: string }[] = []
+async function recusPour(...reasons: string[]) {
+  const posts: { type?: string; detail?: { message?: string } }[] = []
   const client = { memory: { status: async () => ({ data: status("/projet") }) } }
   const provider = new KiloProvider({} as never, { getClient: () => client } as never)
   const item = provider as unknown as Internals
@@ -214,21 +215,30 @@ async function recusPour(reason: string) {
   item.currentSession = { id: "ses_1" }
   item.trackedSessionIds.add("ses_1")
   provider.setSessionDirectory("ses_1", "/projet")
-  item.handleEvent({ type: "memory.error", properties: { sessionID: "ses_1", reason } }, "/projet")
+  for (const reason of reasons)
+    item.handleEvent({ type: "memory.error", properties: { sessionID: "ses_1", reason } }, "/projet")
   await item.memory.idle()
-  return posts.map((post) => post.type)
+  return posts
 }
 
 describe("kua mémoire discrète", () => {
-  for (const reason of ["digest parse_error", "consolidate parse_error"])
-    it(`« ${reason} » : aucune bulle, l'état de la mémoire est relu`, async () => {
-      const types = await recusPour(reason)
-      expect(types).not.toContain("memoryEvent")
-      expect(types).toContain("memoryLoaded")
-    })
+  const bulles = (posts: Awaited<ReturnType<typeof recusPour>>) =>
+    posts.filter((post) => post.type === "memoryEvent").map((post) => post.detail?.message)
+
+  it("résumé raté : aucune bulle, l'état de la mémoire est relu", async () => {
+    const posts = await recusPour("digest parse_error")
+    expect(bulles(posts)).toEqual([])
+    expect(posts.map((post) => post.type)).toContain("memoryLoaded")
+  })
+
+  it("rien n'est retenu : une seule bulle le dit, en clair", async () => {
+    const dites = bulles(await recusPour("consolidate parse_error", "consolidate parse_error"))
+    expect(dites).toHaveLength(1)
+    expect([texteHoteKua("fr", "kua.memoire.rien"), texteHoteKua("en", "kua.memoire.rien")]).toContain(dites[0])
+  })
 
   it("une autre panne se montre toujours", async () => {
-    expect(await recusPour("disk is full")).toContain("memoryEvent")
+    expect(bulles(await recusPour("disk is full"))).toEqual(["disk is full"])
   })
 })
 // kua_change: end
