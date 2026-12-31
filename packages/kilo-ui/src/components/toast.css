@@ -3,3 +3,9 @@
 [data-component="toast"] {
   border-radius: 2px;
 }
+
+/* kua_change: le titre porte souvent tout le message (une panne, par exemple) ; coupé sur une ligne, il ne se lisait pas */
+[data-component="toast"] [data-slot="toast-title"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

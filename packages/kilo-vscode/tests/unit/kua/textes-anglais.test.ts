@@ -1,6 +1,6 @@
 // kua_change: essais de Kua. Trois endroits disaient encore de l'anglais : la frise, la raison d'un objectif de longue
 // durée, la mise à jour d'une copie de travail. Coutures : `nomBarre`, `raisonObjectif`, `handleBaseUpdate`.
-import { afterEach, describe, expect, it } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 import fs from "node:fs"
 import path from "node:path"
 import { dict as anglais } from "../../../../ui/src/i18n/en"
@@ -96,8 +96,8 @@ describe("kua textes anglais : objectif", () => {
 })
 
 // eslint: le faux module `vscode` des essais (tests/setup/vscode-mock.ts).
-const vscode = require("vscode") as { env: { language: string } }
-const langueAvant = vscode.env.language
+const vscode = require("vscode") as { env: { language: string }; workspace: { getConfiguration: unknown } }
+const avant = { langue: vscode.env.language, lire: vscode.workspace.getConfiguration }
 
 type Decor = {
   visee?: string
@@ -136,8 +136,13 @@ async function mettreAJour(decor: Decor) {
 }
 
 describe("kua textes anglais : copie de travail", () => {
+  // La langue vient du réglage de Kua, sinon de l'éditeur : pas de réglage, quoi qu'ait laissé un essai précédent.
+  beforeEach(() => {
+    vscode.workspace.getConfiguration = () => ({ get: (_nom: string, defaut?: unknown) => defaut })
+  })
   afterEach(() => {
-    vscode.env.language = langueAvant
+    vscode.env.language = avant.langue
+    vscode.workspace.getConfiguration = avant.lire
   })
 
   it("dit en français qu'aucune copie n'est disponible", async () => {

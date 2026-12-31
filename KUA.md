@@ -2332,3 +2332,4 @@ reconstruire et réassembler.
   langue (`src/kua/mise-a-jour.ts`, `textes-hote.ts`) ; la consigne envoyée à l’IA reste en anglais. Écart
   `kua_change` : `agent-manager/base-update.ts`.
 - `tests/unit/i18n-keys.test.ts` (`kua_change`) connaît aussi les textes de Kua, exigés en français et en anglais.
+- Bulles d'information : leur titre passe à la ligne au lieu d'être coupé. Écart `kua_change` : `kilo-ui/src/components/toast.css`.
