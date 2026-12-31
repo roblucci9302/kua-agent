@@ -985,6 +985,24 @@ const FUSION: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Le menu des tailles d'écran du navigateur intégré (kua/ecran-taille.tsx).
+const TAILLES_ECRAN: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.tailles.bouton": "Taille de la page",
+    "kua.tailles.volet": "Taille du volet",
+    "kua.tailles.telephone": "Téléphone · 390 × 844",
+    "kua.tailles.tablette": "Tablette · 820 × 1180",
+    "kua.tailles.ordinateur": "Ordinateur · 1440 × 900",
+  },
+  en: {
+    "kua.tailles.bouton": "Page size",
+    "kua.tailles.volet": "Panel size",
+    "kua.tailles.telephone": "Phone · 390 × 844",
+    "kua.tailles.tablette": "Tablet · 820 × 1180",
+    "kua.tailles.ordinateur": "Desktop · 1440 × 900",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
     // En premier : un texte de Kua pour la même clé l'emporte sur un texte de Kilo réécrit (tutoiement, mots de Kua).
@@ -1023,6 +1041,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...insecables(REGLAGES.fr),
     ...GESTES.fr,
     ...FUSION.fr,
+    ...TAILLES_ECRAN.fr,
   },
   en: {
     ...COMMANDE.en,
@@ -1058,6 +1077,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...REGLAGES.en,
     ...GESTES.en,
     ...FUSION.en,
+    ...TAILLES_ECRAN.en,
   },
 }
 

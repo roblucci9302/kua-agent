@@ -152,6 +152,7 @@ function BrowserAdapter(props: {
       transport={transport}
       labels={labels()}
       theme={theme}
+      langue={language.locale} // kua_change: textes du menu des tailles d'écran
       download={() => vscode.postMessage({ type: "openExternal", url: "https://www.google.com/chrome/" })}
       settings={() => vscode.postMessage({ type: "openSettingsPanel", tab: "browser", projectId: props.projectId() })}
       openExternal={(url) => vscode.postMessage({ type: "openExternal", url })}

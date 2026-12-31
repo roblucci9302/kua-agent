@@ -2389,5 +2389,8 @@ reconstruire et réassembler.
 - Bulles d'information : leur titre passe à la ligne au lieu d'être coupé. Écart `kua_change` : `kilo-ui/src/components/toast.css`.
 - Essais qui se gênaient selon l'ordre des fichiers : `tests/unit/auto-approve.test.ts` et `tests/unit/legacy-migration/path.test.ts`,
   de Kilo, rendent maintenant ce qu'ils remplacent (`kua_change`). Ordre imposé par `tests/unit/kua/essais-entre-eux.test.ts`.
+- Tailles d'écran du navigateur intégré (téléphone, tablette, ordinateur) : `webview-ui/src/kua/tailles-ecran.ts` et `ecran-taille.tsx`,
+  appelés par `browser/BrowserPanel.tsx`, `StreamViewport.tsx` et `agent-manager/BrowserPanel.tsx` (`kua_change`).
+  Limites : la taille seule (ni écran tactile, ni identité de téléphone) ; le choix se perd quand le panneau est fermé.
 - Gestionnaire d'agents : « Continue in Cloud » n'est ni proposé ni écouté (essais `tests/unit/kua/sans-nuage-amont.test.ts`). Écarts `kua_change` :
   `webview-ui/agent-manager/ProjectSidebarBody.tsx`, `src/agent-manager/AgentManagerProvider.ts`.

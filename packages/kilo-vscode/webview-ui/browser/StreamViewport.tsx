@@ -64,6 +64,8 @@ export const StreamViewport: Component<{
   label: string
   inspecting?: Accessor<boolean>
   onScroll?: (position: BrowserPosition) => void
+  /** kua_change: taille d'écran imposée à la page ; l'hôte, réduit par son cadre, la montre en entier. */
+  taille?: () => { width: number; height: number } | undefined
 }> = (props) => {
   let host!: HTMLDivElement
   let canvas!: HTMLCanvasElement
@@ -184,9 +186,10 @@ export const StreamViewport: Component<{
     const height = Math.max(0, Math.min(VIEWPORT_LIMIT.height, Math.round(bounds.height)))
     const visible = !host.checkVisibility || host.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
     const active = intersecting && document.visibilityState !== "hidden" && visible && width > 0 && height > 0
+    const fixe = props.taille?.() // kua_change: la page garde sa taille d'écran, le volet ne fait que l'afficher
     return {
-      width: width || current?.viewport.width || 1,
-      height: height || current?.viewport.height || 1,
+      width: fixe?.width ?? (width || current?.viewport.width || 1),
+      height: fixe?.height ?? (height || current?.viewport.height || 1),
       scale: Math.max(1, Math.min(window.devicePixelRatio || 1, 2)),
       active,
     }
@@ -270,8 +273,9 @@ export const StreamViewport: Component<{
   // Keep the image at its page size. A resize then shows or hides the page edge, like a native browser, and does not
   // stretch the text until the next frame.
   const fit = (viewport: BrowserViewport) => {
-    const width = `${viewport.width}px`
-    const height = `${viewport.height}px`
+    const fixe = props.taille?.() // kua_change: sous une taille d'écran, l'image remplit l'hôte réduit
+    const width = fixe ? "100%" : `${viewport.width}px`
+    const height = fixe ? "100%" : `${viewport.height}px`
     if (canvas.style.width !== width) canvas.style.width = width
     if (canvas.style.height !== height) canvas.style.height = height
   }
@@ -532,6 +536,11 @@ export const StreamViewport: Component<{
   })
 
   createEffect(sync)
+  // kua_change: une taille d'écran choisie ou retirée redemande le flux à cette taille.
+  createEffect(() => {
+    props.taille?.()
+    sync()
+  })
 
   onMount(() => {
     mounted = true

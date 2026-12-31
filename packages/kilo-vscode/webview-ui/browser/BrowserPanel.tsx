@@ -1,4 +1,6 @@
-import { For, Show, createMemo, type Accessor, type Component } from "solid-js"
+import { For, Show, createMemo, createSignal, type Accessor, type Component, type JSX } from "solid-js"
+import { CadreEcran, MenuTailles } from "../src/kua/ecran-taille" // kua_change: tailles d'écran
+import { tailleDe, type NomTaille } from "../src/kua/tailles-ecran" // kua_change
 import { Button } from "@kilocode/kilo-ui/button"
 import { Card, CardActions, CardDescription, CardTitle } from "@kilocode/kilo-ui/card"
 import { Collapsible } from "@kilocode/kilo-ui/collapsible"
@@ -30,6 +32,7 @@ const Toolbar: Component<{
   title?: string
   active: boolean
   openExternal: (url: string) => void
+  tailles: JSX.Element // kua_change: le menu des tailles d'écran
 }> = (props) => {
   const ready = () => !!props.controller.state()?.url && props.controller.state()?.status !== "closed"
   const external = () => {
@@ -125,6 +128,7 @@ const Toolbar: Component<{
           onClick={props.controller.toggleSelecting}
         />
       </Tooltip>
+      {props.tailles /* kua_change */}
       <div class="am-browser-tools-action">
         <Tooltip value={props.labels.devtoolsTitle} placement="bottom">
           <IconButton
@@ -196,6 +200,7 @@ const Viewport: Component<{
   labels: BrowserLabels
   download: () => void
   settings: () => void
+  taille?: NomTaille // kua_change
 }> = (props) => {
   const issue = () => props.state?.frameError || props.state?.error
   const page = () =>
@@ -204,48 +209,53 @@ const Viewport: Component<{
     (props.state.status !== "error" || !!props.state.title) &&
     props.state.url
   const identity = () => (page() ? props.state?.browserId : undefined)
+  const taille = () => tailleDe(props.taille) // kua_change
   return (
     <div class="am-browser-viewport" aria-live="polite">
-      <Show
-        when={identity()}
-        keyed
-        fallback={
-          <Show when={!issue()}>
-            <Show
-              when={props.scope()?.sessionId}
-              fallback={
-                <Card variant="warning" class="am-browser-error-overlay" role="alert">
-                  <div class="error-card-body">
-                    <Icon name="warning" size="small" />
-                    <div class="error-card-message">{props.labels.noSession}</div>
-                  </div>
-                </Card>
-              }
-            >
-              <div class="am-browser-empty">
-                <div>{props.labels.empty}</div>
-                <div>{props.labels.requirement}</div>
-              </div>
+      {/* kua_change: la page et la sélection d'élément vivent dans le cadre de la taille d'écran choisie */}
+      <CadreEcran taille={identity() ? taille() : undefined}>
+        <Show
+          when={identity()}
+          keyed
+          fallback={
+            <Show when={!issue()}>
+              <Show
+                when={props.scope()?.sessionId}
+                fallback={
+                  <Card variant="warning" class="am-browser-error-overlay" role="alert">
+                    <div class="error-card-body">
+                      <Icon name="warning" size="small" />
+                      <div class="error-card-message">{props.labels.noSession}</div>
+                    </div>
+                  </Card>
+                }
+              >
+                <div class="am-browser-empty">
+                  <div>{props.labels.empty}</div>
+                  <div>{props.labels.requirement}</div>
+                </div>
+              </Show>
             </Show>
-          </Show>
-        }
-      >
-        {(_key) => (
-          <StreamViewport
-            scope={props.scope}
-            state={() => props.state}
-            transport={props.transport}
-            label={props.labels.screenshotAlt}
-            inspecting={() => props.controller.selecting() || props.controller.pointing()}
-            onScroll={props.controller.scroll}
-          />
-        )}
-      </Show>
-      <Picker
-        active={(props.controller.selecting() || props.controller.pointing()) && !!props.state?.url}
-        controller={props.controller}
-        labels={props.labels}
-      />
+          }
+        >
+          {(_key) => (
+            <StreamViewport
+              scope={props.scope}
+              state={() => props.state}
+              transport={props.transport}
+              label={props.labels.screenshotAlt}
+              inspecting={() => props.controller.selecting() || props.controller.pointing()}
+              onScroll={props.controller.scroll}
+              taille={taille}
+            />
+          )}
+        </Show>
+        <Picker
+          active={(props.controller.selecting() || props.controller.pointing()) && !!props.state?.url}
+          controller={props.controller}
+          labels={props.labels}
+        />
+      </CadreEcran>
       <Show
         when={props.state?.missing}
         fallback={
@@ -347,9 +357,11 @@ export interface BrowserPanelProps {
   onReference: (reference: BrowserReference) => void
   onClose: () => void
   theme?: Accessor<"dark" | "light">
+  langue?: Accessor<string> // kua_change: langue des textes du menu des tailles
 }
 
 export const BrowserPanel: Component<BrowserPanelProps> = (props) => {
+  const [taille, choisir] = createSignal<NomTaille>() // kua_change: un panneau par conversation
   const controller = createBrowserController({
     scope: props.scope,
     transport: props.transport,
@@ -371,6 +383,15 @@ export const BrowserPanel: Component<BrowserPanelProps> = (props) => {
         title={state()?.title}
         active={!!props.scope()?.sessionId}
         openExternal={props.openExternal}
+        tailles={
+          // kua_change: menu des tailles d'écran
+          <MenuTailles
+            choix={taille()}
+            choisir={choisir}
+            langue={props.langue?.() ?? "en"}
+            disabled={!state()?.url || state()?.status === "closed"}
+          />
+        }
       />
       <div class="am-browser-workspace" classList={{ "am-browser-workspace-docked": !!controller.tools() }}>
         <Viewport
@@ -381,6 +402,7 @@ export const BrowserPanel: Component<BrowserPanelProps> = (props) => {
           labels={props.labels}
           download={props.download}
           settings={props.settings}
+          taille={taille()} // kua_change
         />
         <Show when={controller.tools()} keyed>
           {(entry) => <Tools url={entry.url} labels={props.labels} />}
