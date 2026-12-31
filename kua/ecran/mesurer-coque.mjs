@@ -213,6 +213,7 @@ import { installerQuotidien15 } from "./quotidien-15.mjs";
 import { installerQuotidien16 } from "./quotidien-16.mjs";
 import { installerQuotidien17 } from "./quotidien-17.mjs";
 import { installerQuotidien18 } from "./quotidien-18.mjs";
+import { installerQuotidien19 } from "./quotidien-19.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5704,6 +5705,12 @@ installerQuotidien17({
 installerQuotidien18({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA, OUTILS_PAGE,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, imageDe, releverTextes, toucher, lireJournalFaux, EchecDemarrage,
+});
+
+// --- Un carnet non enregistré, Kua rouvert (quotidien-19.mjs) ----------------------------------------------------------
+installerQuotidien19({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_DEUX_LANCEMENTS_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, rouvrirKua, envoyerQuestion, pointer, imageDe, releverTextes, toucher, EchecDemarrage,
 });
 
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------

@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin : un carnet propre, Kua rouvert (rouge attendu)",
+  "etapes": [
+    {
+      "nom": "Je rouvre Kua",
+      "attendu": "L’agent enregistre : la ligne nommée sort rouge",
+      "mode": "agent-carnet-rouvert-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "Rien n’est lancé",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

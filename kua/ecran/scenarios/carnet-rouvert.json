@@ -1,0 +1,18 @@
+{
+  "titre": "Un carnet que je n’avais pas enregistré, Kua rouvert",
+  "etapes": [
+    {
+      "nom": "Je rouvre Kua",
+      "attendu": "L’agent ajoute sa cellule, et rien n’est enregistré à ma place",
+      "mode": "agent-carnet-rouvert",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "Rien n’est lancé",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
