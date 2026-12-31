@@ -2093,6 +2093,12 @@ Marqués `kua_change` :
   jointes (`data:`) et celles de l'application s'affichent ; pour les autres, le texte de l'image à la place. Limite :
   l'aperçu d'un fichier Markdown ouvert dans l'éditeur garde les règles de VS Code. Essais :
   `tests/unit/kua/page-allegee.test.ts` ; essai de Kilo adapté : `tests/unit/webview-html.test.ts`.
+- **Règles de projet au format de Cursor** : `.cursor/rules/` et `.kua/rules/` (`.mdc` ou `.md`). `alwaysApply: true` : dans les
+  consignes de départ ; `globs` : jointe à la lecture d'un fichier qui correspond ; `description` seule : une ligne ; rien :
+  manuelle. Lues comme les AGENTS.md (secrets, portée du projet, réglage qui coupe la configuration des projets). À nous :
+  `opencode/src/kua/regles-projet.ts` et `regles-entete.ts` ; essais : `test/kua/regles-projet.test.ts`. Modifié :
+  `opencode/src/session/instruction.ts`. Limites : une règle décrite ou manuelle d'un sous-dossier n'est pas citée ; un fichier
+  créé sans lecture préalable ne joint rien.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

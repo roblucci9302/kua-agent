@@ -310,6 +310,7 @@ jobs:
         ./test/kua/completion-cles.test.ts
         ./test/kua/consignes-modele.test.ts
         ./test/kua/texte-commun.test.ts
+        ./test/kua/regles-projet.test.ts
         ./test/kua/recherche-conversations.test.ts
         ./test/kua/recherche-accents.test.ts
         ./test/kua/commande-terminal.test.ts
@@ -361,7 +362,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "175"
+      FICHIERS_MOTEUR_ATTENDUS: "176"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -425,6 +426,7 @@ jobs:
         kua demande legere >=7
         kua consignes du modele >=34
         kua texte commun >=9
+        kua règles de projet >=18
         kua completion moteur : suite >=19
         kua completion moteur : secrets >=5
         kua completion moteur : nettoyage >=11
