@@ -286,7 +286,6 @@ export const layer = Layer.effect(
         seen.add(alias)
         const url = pathToFileURL(reference.path).href
         if (skip.has(url)) continue
-        if (reference.kind === "git" && annexe) continue // kua_change
         if (reference.kind === "git" && cache) yield* KiloConfiguredReference.ensure(cache, reference) // kilocode_change
         const start = match.index ?? 0
         parts.push({

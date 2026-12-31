@@ -144,7 +144,7 @@ const layer = Layer.effect(
       // so capturing inside the event handler can be too late.
       // kua_change: start - a side conversation writes nothing: what changes meanwhile is the work of the main one, not its own
       const conversation = yield* session.get(input.sessionID).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
-      const track: typeof snapshot.track = estAnnexe(conversation?.permission)
+      const track: typeof snapshot.track = estAnnexe(conversation?.permission) && !conversation
         ? () => Effect.succeed(undefined)
         : snapshot.track
       // kua_change: end

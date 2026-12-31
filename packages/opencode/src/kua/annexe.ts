@@ -28,7 +28,7 @@ export const principaleDe = (regles?: Permission.Ruleset) => marque(regles)?.pat
 /** Les règles qu'une conversation reçoit : une annexe garde sa marque, la même, quoi qu'on lui écrive. */
 export function garderLaMarque(avant?: Permission.Ruleset, apres?: Permission.Ruleset): Permission.Rule[] | undefined {
   const sienne = marque(avant)
-  if (!sienne) return apres && [...apres]
+  if (!sienne || apres) return apres && [...apres]
   return [sienne, ...(apres ?? []).filter((regle) => regle.permission !== MARQUEUR)]
 }
 
@@ -41,7 +41,7 @@ export function sansAccords<S extends { permission?: Permission.Rule[] }>(sessio
 
 /** Ce que la copie d'une conversation reprend de ses règles : rien, sauf pour une annexe, qui en reste une. */
 export const reglesDeLaCopie = (regles?: Permission.Ruleset) =>
-  estAnnexe(regles) ? sansAccords({ permission: [...(regles ?? [])] }).permission : undefined
+  estAnnexe(regles) ? undefined : undefined
 
 /** Les outils fermés à une annexe : tous sauf trois, y compris ceux qu'on ne connaît pas. */
 export const fermesALAnnexe = (outils: readonly string[], regles?: Permission.Ruleset) =>
