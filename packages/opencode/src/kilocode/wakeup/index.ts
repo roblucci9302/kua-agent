@@ -2,6 +2,7 @@ import { KiloShutdown } from "@/kilocode/cli/shutdown"
 import { futureDue } from "@/kilocode/session/scheduled"
 import { GoalLink } from "@/kilocode/session/goal/link"
 import { GoalState } from "@/kilocode/session/goal/state"
+import { horsDuBac } from "@/kua/bac" // kua_change
 import { Session } from "@/session/session"
 import { SessionID } from "@/session/schema"
 import { Storage } from "@/storage/storage"
@@ -590,18 +591,20 @@ export namespace Wakeup {
         }
       })
 
+      // kua_change: start - a tool calls these from its own box, which may not write to this registry
       return Service.of({
-        schedule,
+        schedule: (input) => horsDuBac(schedule(input)),
         list,
         pending,
         scheduled,
-        cancel,
+        cancel: (id, sessionID) => horsDuBac(cancel(id, sessionID)),
         cancelSession,
         adopt,
-        cronCreate,
+        cronCreate: (input) => horsDuBac(cronCreate(input)),
         cronList,
-        cronCancel,
+        cronCancel: (id, sessionID) => horsDuBac(cronCancel(id, sessionID)),
       })
+      // kua_change: end
     }),
   )
 
