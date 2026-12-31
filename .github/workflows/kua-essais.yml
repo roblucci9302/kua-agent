@@ -86,6 +86,7 @@ jobs:
         kua copies >=18
         kua copie oubliee >=9
         kua demande suivie >=3
+        kua essais entre eux >=1
         kua script de preparation >=40
         kua vocabulaire >=15
         kua lancement >=16
