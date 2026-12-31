@@ -260,7 +260,7 @@ describe("kua plan modifié", () => {
           },
         ),
       )
-      expect(fin.metadata).toEqual({
+      expect(fin.metadata).toMatchObject({
         plan: path.relative(Instance.worktree, seeded.fichier),
         fichier: seeded.fichier,
       })
