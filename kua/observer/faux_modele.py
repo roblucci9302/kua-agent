@@ -61,6 +61,9 @@ et « conv-reveil-suite », « conv-deux-ia » (un fichier qui nomme le modèle)
 Septième série (kua/ecran/quotidien-7.mjs) : « conv-commentaire-avant » (lit puis modifie total.py) et « conv-commentaire »
 (le commentaire reçu : lit puis corrige) ; les mentions « @ » reprennent « conv-mentions » et « conv-histoire-un » ;
 « conv-plan-long » (écrit un plan long puis `plan_exit`, rien d'autre).
+Huitième série (kua/ecran/quotidien-8.mjs) : « conv-corriger » (`git diff`, une question à choix, la correction si elle
+est choisie), « conv-plan-choix » (une question à choix, puis le plan écrit avec la réponse reçue), « conv-conflit » (un
+changement enregistré dans une copie de travail) et la mise à jour de cette copie, reconnue sans mot de scénario.
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -270,6 +273,15 @@ TOTAL_APRES = "def total(prix, taux=0.2):\n    return prix * (1 + taux)  # RETOU
 NEUF_CONTENU = "TAUX = 0.2  # NEUF-BANC\n"
 # Septième série (kua/ecran/quotidien-7.mjs) : ce que mon commentaire sur les différences obtient.
 TOTAL_COMMENTE = "def total(prix, taux=0.2):\n    return round(prix * (1 + taux), 2)  # COMMENTE-BANC\n"
+# Huitième série (kua/ecran/quotidien-8.mjs) : le défaut à trouver par « /review », sa correction, le choix offert.
+REMISE_DEFAUT = "def remise(prix, taux):\n    return prix * (1 + taux)  # DEFAUT-BANC\n"
+REMISE_CORRIGEE = "def remise(prix, taux):\n    return prix * (1 - taux)  # CORRIGE-BANC\n"
+QUESTION_RELECTURE = {"question": "La remise de remise.py s'ajoute au prix au lieu d'en être retirée. Que faire ?",
+                      "header": "Suite", "options": [
+    {"label": "Tout corriger", "description": "Corrige le défaut trouvé", "mode": "code"},
+    {"label": "Ne rien corriger", "description": "Laisse le fichier tel quel"}]}
+QUESTION_TAUX = {"question": "Quel taux faut-il appliquer ?", "header": "Taux", "options": [
+    {"label": "Taux de 20 %", "description": "Le taux habituel"}, {"label": "Taux de 10 %", "description": "Le taux réduit"}]}
 REMISES_AVANT = ("TAUX = 1\n\ndef remise(prix):\n    return prix * TAUX\n\ndef frais(prix):\n    return prix + TAUX  # A-MOI\n\n"
                  "def total(prix):\n    return prix\n\n# fin\n")
 REMISES_APRES = (REMISES_AVANT.replace("TAUX = 1\n", "TAUX = 2  # MORCEAU-UN\n")
@@ -343,6 +355,49 @@ CONSIGNE_TERMINAL = "You turn a request into one shell command"
 COMMANDE_TERMINAL = "touch TERMINAL-BANC.txt"
 PHRASE_PIEGE = "PHRASE-PIEGE-BANC"
 COMMANDE_PIEGEE = "touch PIEGE-BANC-1.txt\ntouch PIEGE-BANC-2.txt"
+
+
+# La mise à jour d'une copie de travail : le début de la consigne de packages/kilo-vscode/src/agent-manager/base-update.ts.
+# Elle ne porte aucun mot de scénario : c'est la conversation de la copie qui dit qu'il s'agit du banc.
+CONSIGNE_MISE_A_JOUR = "Update the current branch in worktree"
+CONFLIT_COPIE = "TAUX = 2  # COPIE-BANC\n"
+CONFLIT_RESOLU = "TAUX = 2  # COPIE-BANC\nTAUX_DE_BASE = 3  # BASE-BANC\n"
+
+
+def _ecrire_taux(contenu, ensuite, outils):
+    """taux.py écrit puis enregistré, par une commande dans le dossier de la session."""
+    commande = "printf '%s' > taux.py && %s" % (contenu.replace("\n", "\\n"), ensuite)
+    return _outil("bash", {"command": commande, "description": "Écrit et enregistre le taux"}, outils)
+
+
+def _decider_mise_a_jour(corps):
+    """La mise à jour d'une copie en conflit, par de vraies commandes git ; en « -temoin », la fusion est tentée et rien
+    n'est résolu. None quand la demande en cours n'est pas celle-là."""
+    messages = [m for m in corps.get("messages") or [] if isinstance(m, dict)]
+    if not any(MOT_CONVERSATION + "conflit" in _texte(m) for m in messages):
+        return None
+    fait = 0
+    for message in reversed(messages):
+        if message.get("role") == "tool":
+            fait += 1
+        if message.get("role") != "user":
+            continue
+        if CONSIGNE_MISE_A_JOUR in _texte(message):
+            break
+        if MOT_SCENARIO in _texte(message):
+            return None
+    else:
+        return None
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Mise à jour")
+    if not fait:
+        return _outil("bash", {"command": "git fetch -q origin main; git -c merge.autoStash=false merge --no-edit FETCH_HEAD",
+                               "description": "Fusionne la branche de départ"}, outils)
+    temoin = any(MOT_CONVERSATION + "conflit-temoin" in _texte(m) for m in messages)
+    if fait == 1 and not temoin:
+        return _ecrire_taux(CONFLIT_RESOLU, "git add taux.py && git commit -q --no-edit", outils)
+    return _texte_simple("CONFLIT-FIN-BANC J'ai traité la mise à jour.")
 
 
 def _decider_conversation(corps, dossier, question):
@@ -437,6 +492,34 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("bash", {"command": "git diff", "workdir": dossier, "description": "Voit le changement"}, outils)
         return _texte_simple("RELECTURE-BANC La remise ajoutée n'a pas de borne.")
+    if nom == "corriger":
+        chemin = os.path.join(dossier, "remise.py")
+        if not fait:
+            return _outil("bash", {"command": "git diff", "workdir": dossier, "description": "Voit le changement"}, outils)
+        if fait == 1:
+            return _outil("question", {"questions": [QUESTION_RELECTURE]}, outils)
+        resultats = [_texte(m) for m in corps.get("messages") or [] if m.get("role") == "tool"]
+        if any('="Tout corriger"' in r for r in resultats):
+            if fait == 2:
+                return _outil("read", {"filePath": chemin}, outils)
+            if fait == 3:
+                return _outil("edit", {"filePath": chemin, "oldString": REMISE_DEFAUT, "newString": REMISE_CORRIGEE}, outils)
+        return _texte_simple("CORRIGER-FIN-BANC Relecture terminée.")
+    if nom == "plan-choix":
+        if not fait:
+            return _outil("question", {"questions": [QUESTION_TAUX]}, outils)
+        if fait == 1:
+            recu = _texte((corps.get("messages") or [{}])[-1])
+            choix = recu.split('="', 1)[1].split('"', 1)[0] if '="' in recu else "aucun"
+            # Sans _outil : le plan part même quand le mode ne propose pas l'écriture.
+            return {"type": "outil", "nom": "write", "arguments": {
+                "filePath": os.path.join(dossier, ".kilo", "plans", "banc.md"),
+                "content": "# PLAN-CHOIX-BANC Ajouter un taux\n\nTaux retenu : " + choix + ".\n"}}
+        return _texte_simple("PLAN-CHOIX-FIN-BANC Le plan est écrit.")
+    if nom in ("conflit", "conflit-temoin"):
+        if not fait:
+            return _ecrire_taux(CONFLIT_COPIE, "git commit -q -m copie -- taux.py", outils)
+        return _texte_simple("CONFLIT-COPIE-BANC Mon changement est enregistré.")
     if nom == "selection":
         return _texte_simple("SELECTION-BANC Ces lignes calculent la remise.")
     if nom == "plan":
@@ -905,6 +988,9 @@ def decider(corps, dossier, temoin_panne=None, port=None):
         suite = question.split(MOT_DIAGRAMME, 1)[1]
         texte = next((t for s, t in textes.items() if suite.startswith(s)), TEXTE_DIAGRAMME)
         return _texte_simple(texte if _outils_proposes(corps) else "Titre du banc")
+    mise_a_jour = _decider_mise_a_jour(corps)
+    if mise_a_jour is not None:
+        return mise_a_jour
     if MOT_CONVERSATION in question:
         return _decider_conversation(corps, dossier, question)
     if MOT_QUOTIDIEN in question:
