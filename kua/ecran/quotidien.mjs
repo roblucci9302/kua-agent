@@ -65,6 +65,13 @@ export function poserProjet(espace, fichiers) {
   git(espace.dossier, "commit", "-q", "-m", "départ");
 }
 
+/** La page des différences : une seconde page de l'agent, celle qui n'est pas la vue de la barre latérale. Rend son client. */
+export async function pageDesDifferences(banc, port) {
+  const url = await banc.attendreValeur(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())
+    .find((c) => c.type === "iframe" && c.url.includes(`extensionId=${banc.ID_AGENT}`) && !c.url.includes("purpose=webviewView"))?.webSocketDebuggerUrl, DELAI_FAIT_MS);
+  return url ? banc.connecter(url) : null;
+}
+
 export function installerQuotidien(banc) {
   const { ligne, attendreCondition, attendreValeur, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE } = banc;
   const rouges = new Set();
@@ -94,12 +101,7 @@ export function installerQuotidien(banc) {
   const surDisque = async (vrai) => !!await attendreValeur(() => vrai(), DELAI_FAIT_MS);
 
   // --- Différences : garder un fichier, refuser l'autre ------------------------------------------------------------
-  // La page des différences est une seconde page de l'agent : celle qui n'est pas la vue de la barre latérale.
-  async function ouvrirDifferences({ port }) {
-    const url = await attendreValeur(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())
-      .find((c) => c.type === "iframe" && c.url.includes(`extensionId=${banc.ID_AGENT}`) && !c.url.includes("purpose=webviewView"))?.webSocketDebuggerUrl, DELAI_FAIT_MS);
-    return url ? banc.connecter(url) : null;
-  }
+  const ouvrirDifferences = ({ port }) => pageDesDifferences(banc, port);
 
   const bloc = (nom) => `${DOC_AGENT}?.querySelector('[data-file-path="${nom}"]')`;
   // Les lignes ôtées et ajoutées que la page montre sous ce fichier.

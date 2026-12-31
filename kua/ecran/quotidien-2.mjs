@@ -62,6 +62,17 @@ export function poserChangement(espace) {
 export const changes = (espace) => git(espace.dossier, "status", "--porcelain", "--untracked-files=all")
   .split("\n").filter((l) => l && !l.includes(".kilo/"));
 
+// Le texte des terminaux (rendu sans carte graphique : « terminal.integrated.gpuAcceleration » coupé).
+export const TERMINAUX = `[...document.querySelectorAll('.terminal-wrapper .xterm-rows > div')].map((e) => e.textContent).join('').replace(/\\u00a0/g, ' ')`;
+
+/** Un clic dans le terminal, et l'attente qu'il ait le clavier. */
+export async function prendreLeTerminal(banc, workbench) {
+  const clic = await banc.pointer(workbench, `[...d.querySelectorAll('.terminal-wrapper .xterm-screen')].find(visible)`, { dansAgent: false });
+  if (!clic || !await banc.attendreCondition(workbench, `!!document.activeElement?.classList.contains('xterm-helper-textarea')`, DELAI_FAIT_MS)) {
+    throw new banc.EchecDemarrage("pas pu vérifier : le terminal ne prend pas le clavier");
+  }
+}
+
 export function installerQuotidien2(banc) {
   const { ligne, attendreCondition, attendreValeur, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE } = banc;
   const rouges = new Set();
@@ -274,7 +285,6 @@ export function installerQuotidien2(banc) {
 
   // --- Une phrase donne une commande posée dans le terminal, jamais lancée ---------------------------------------------
   // Ce que montrent les terminaux (« gpuAcceleration » à « off » : leur texte est alors dans la page), lignes repliées comprises.
-  const TERMINAUX = `[...document.querySelectorAll('.terminal-wrapper .xterm-rows > div')].map((e) => e.textContent).join('').replace(/\\u00a0/g, ' ')`;
   const NOMBRE = `document.querySelectorAll('.terminal-wrapper').length`;
   const AVIS = `[...document.querySelectorAll('.notification-list-item-message')].map((e) => e.textContent).join(' | ')`;
 
@@ -291,10 +301,7 @@ export function installerQuotidien2(banc) {
   }
 
   async function entreeDansLeTerminal(workbench) {
-    const clic = await banc.pointer(workbench, `[...d.querySelectorAll('.terminal-wrapper .xterm-screen')].find(visible)`, { dansAgent: false });
-    if (!clic || !await attendreCondition(workbench, `!!document.activeElement?.classList.contains('xterm-helper-textarea')`, DELAI_FAIT_MS)) {
-      throw new banc.EchecDemarrage("pas pu vérifier : le terminal ne prend pas le clavier");
-    }
+    await prendreLeTerminal(banc, workbench);
     await banc.toucher(workbench, "Enter", "Enter", 13);
   }
 

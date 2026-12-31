@@ -1,0 +1,24 @@
+{
+  "titre": "Citer le terminal et une conversation passée",
+  "etapes": [
+    {
+      "nom": "Je cite le terminal avec « @ »",
+      "attendu": "La sortie de ma commande arrive à l’agent",
+      "mode": "agent-mention-terminal",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je cite une conversation passée avec « @ »",
+      "attendu": "Son contenu arrive à l’agent sans que je le redise",
+      "mode": "agent-mention-conversation",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (mention-conversation) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : le titre tapé sans « @ »",
+      "attendu": "ROUGE sur « le contenu de la conversation passée arrive au faux modèle sans que je le redise »",
+      "mode": "agent-mention-conversation-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

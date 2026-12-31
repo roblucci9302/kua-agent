@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (mention-terminal) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : le mot « terminal » tapé sans « @ »",
+      "attendu": "ROUGE sur « la sortie de ma commande arrive au faux modèle »",
+      "mode": "agent-mention-terminal-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
