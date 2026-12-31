@@ -1,0 +1,17 @@
+{
+  "titre": "Témoin (extension) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : je cherche sans installer",
+      "attendu": "ROUGE sur « l'extension est installée et active »",
+      "mode": "editeur-extension-temoin"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

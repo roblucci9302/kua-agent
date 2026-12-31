@@ -1,9 +1,9 @@
 // Gestes quotidiens, neuvième série, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) :
-// agent-ligne-commande. Chaque mode agit par de vrais clics et de vraies touches, juge sur le disque, à l'écran et sur ce
+// agent-ligne-commande, editeur-extension. Chaque mode agit par de vrais clics et de vraies touches, juge sur le disque, à l'écran et sur ce
 // qu'a reçu le faux modèle, et a son témoin « -temoin », le même parcours avec un geste changé, qui DOIT sortir rouge sur
 // sa ligne et elle seule. Un geste impossible : « pas pu vérifier », jamais rouge. Scénarios : kua/observer/faux_modele.py.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { textesRecus } from "./conversation.mjs";
 import { prendreLeTerminal, TERMINAUX } from "./quotidien-2.mjs";
@@ -13,6 +13,7 @@ const DELAI_FAIT_MS = 30_000; // un fait attendu après un geste : liste, bouton
 
 export const LIGNES_TEMOIN = {
   "agent-ligne-commande": ["la commande a écrit le fichier et rendu sa réponse"],
+  "editeur-extension": ["l'extension est installée et active"],
 };
 
 // --- La ligne de commande --------------------------------------------------------------------------------------------
@@ -53,8 +54,25 @@ export function avecFournisseur(texte, port) {
   }, null, 2);
 }
 
+// --- Une extension d'Open VSX ----------------------------------------------------------------------------------------
+// Un thème sous licence MIT, sans programme natif. Open VSX est un réseau public : injoignable, rien n'est jugé.
+export const EXTENSION = "dracula-theme.theme-dracula";
+export const RECHERCHE = `@id:${EXTENSION}`;
+const FICHE = `https://open-vsx.org/api/${EXTENSION.replace(".", "/")}`;
+const DELAI_RESEAU_MS = 20_000;
+const joignable = () => fetch(FICHE, { signal: AbortSignal.timeout(DELAI_RESEAU_MS) }).then((r) => r.ok, () => false);
+
+/** Ce que disent le dossier des extensions et la rangée du panneau, toujours dans les mêmes mots. */
+export function etatExtension(entrees, rangee) {
+  const dossier = entrees.some((e) => e.toLowerCase().startsWith(`${EXTENSION}-`)) ? "présent" : "absent";
+  const panneau = !rangee ? "absente de la liste" : rangee.desactivee ? "désactivée"
+    : rangee.installer ? "à installer" : rangee.gerer ? "installée et activée" : "en cours";
+  return `dossier : ${dossier}, panneau : ${panneau}`;
+}
+export const EXTENSION_REUSSIE = "dossier : présent, panneau : installée et activée";
+
 export function installerQuotidien9(banc) {
-  const { ligne, attendreCondition, attendreValeur } = banc;
+  const { ligne, attendreCondition, attendreValeur, OUTILS_PAGE } = banc;
   const rouges = new Set();
   const jugees = new Set();
   const juge = (resultats) => (nom, attendu, obtenu, ok) => {
@@ -108,12 +126,55 @@ export function installerQuotidien9(banc) {
     return resultats;
   }
 
+  // --- Installer une extension ----------------------------------------------------------------------------------------
+  const RANGEE = `[...document.querySelectorAll('.extensions-viewlet .monaco-list-row[data-extension-id]')]
+    .find((r) => r.dataset.extensionId.toLowerCase() === ${JSON.stringify(EXTENSION)})`;
+  const ACTION = (nom) => `${RANGEE}?.querySelector('.action-label.${nom}:not(.hide):not(.disabled)')`;
+  const DIALOGUE = `[...document.querySelectorAll('.monaco-dialog-box .dialog-buttons .monaco-button:not(.secondary)')].find(visible)`;
+  const CHOIX_THEME = ".quick-input-widget";
+
+  async function mesurerExtension(workbench, contexte) {
+    const { etat, espace, modeAgent, options } = contexte;
+    const { pret, resultats, juger } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    exiger(await joignable(), "open-vsx.org est injoignable");
+    const page = (corps) => workbench.evaluer(`(() => { ${OUTILS_PAGE} ${corps} })()`);
+    const lireRangee = () => page(`const r = ${RANGEE}; if (!r) return null;
+      return { installer: visible(${ACTION("install")}), gerer: visible(${ACTION("manage")}), desactivee: !!r.querySelector('.extension-list-item.disabled') };`);
+    const lireEtat = async () => etatExtension(readdirSync(espace.extensions), await lireRangee());
+
+    await workbench.evaluer("(() => { document.activeElement?.blur(); window.focus(); return true; })()");
+    const recherche = await banc.chercherExtensions(workbench, RECHERCHE);
+    exiger(recherche.ouverte && recherche.saisie === RECHERCHE, `la recherche ne s'écrit pas dans la vue Extensions : « ${recherche.saisie} »`);
+    exiger(await attendreCondition(workbench, `(() => { ${OUTILS_PAGE} return visible(${RANGEE}?.querySelector('.name')); })()`, DELAI_REPONSE_MS),
+      `le panneau ne propose pas ${EXTENSION}`);
+    juger("je cherche l'extension par son identifiant", EXTENSION, EXTENSION, true);
+
+    // Témoin : je cherche sans cliquer « Installer ».
+    if (!modeAgent.temoin) {
+      exiger(await banc.pointer(workbench, ACTION("install"), { dansAgent: false }), "clic sur « Installer »");
+      juger("je clique « Installer »", "cliqué", "cliqué", true);
+      // L'éditeur peut demander de faire confiance à l'éditeur de l'extension, puis propose ses couleurs.
+      const suite = await attendreValeur(async () => (await page(`return visible(${DIALOGUE});`)) ? "dialogue"
+        : (await lireEtat()) === EXTENSION_REUSSIE && "installee", DELAI_REPONSE_MS);
+      if (suite === "dialogue") exiger(await banc.pointer(workbench, DIALOGUE, { dansAgent: false }), "clic sur « faire confiance et installer »");
+      await attendreValeur(async () => (await lireEtat()) === EXTENSION_REUSSIE, DELAI_REPONSE_MS);
+      if (await page(`return visible(sel(${JSON.stringify(CHOIX_THEME)}));`)) await banc.toucher(workbench, "Escape", "Escape", 27);
+    }
+    await banc.imageDe(etat, options, "extension");
+    const obtenu = await lireEtat();
+    if (!modeAgent.temoin && obtenu !== EXTENSION_REUSSIE) exiger(await joignable(), "open-vsx.org est devenu injoignable pendant l'installation");
+    juger(LIGNES_TEMOIN["editeur-extension"][0], EXTENSION_REUSSIE, obtenu, obtenu === EXTENSION_REUSSIE);
+    return resultats;
+  }
+
   const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
   // Le texte du terminal ne se lit dans la page qu'avec le rendu DOM.
   const terminalLisible = (espace) => banc.reglerProfil(espace, { "terminal.integrated.gpuAcceleration": "off" });
   for (const temoin of [false, true]) {
     const modes = {
       "agent-ligne-commande": { mesure: mesurerLigne, preparer: terminalLisible },
+      "editeur-extension": { mesure: mesurerExtension },
     };
     for (const [nom, { mesure, preparer }] of Object.entries(modes)) {
       const mode = temoin ? `${nom}-temoin` : nom;

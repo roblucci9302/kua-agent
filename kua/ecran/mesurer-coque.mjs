@@ -2880,7 +2880,7 @@ const SELECTEUR_RECHERCHE = ".extensions-viewlet .extensions-search-container";
 const DELAI_LISTE_MS = 15_000;
 
 // Écrit la recherche dans la vue Extensions : d'un bloc, puis touche par touche si l'éditeur du champ n'a rien pris.
-async function chercherExtensions(client) {
+async function chercherExtensions(client, texte = RECHERCHE_EXTENSIONS) {
   const ouverte = `(() => { ${OUTILS_PAGE} return visible(sel(${JSON.stringify(SELECTEUR_RECHERCHE)})); })()`;
   const saisie = `(document.querySelector(${JSON.stringify(`${SELECTEUR_RECHERCHE} .view-lines`)})?.textContent ?? '').replace(/\\s+/g, ' ').trim()`;
   const appuyer = async (touche) => {
@@ -2896,10 +2896,10 @@ async function chercherExtensions(client) {
   const souris = { x: zone.gauche + zone.largeur / 2, y: zone.haut + zone.hauteur / 2, button: "left", clickCount: 1 };
   await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
   await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
-  const ecrite = `${saisie} === ${JSON.stringify(RECHERCHE_EXTENSIONS)}`;
-  await client.envoyer("Input.insertText", { text: RECHERCHE_EXTENSIONS });
+  const ecrite = `${saisie} === ${JSON.stringify(texte)}`;
+  await client.envoyer("Input.insertText", { text: texte });
   if (!(await attendreCondition(client, ecrite, DELAI_ENVOI_MS)) && (await client.evaluer(saisie)) === "") {
-    for (const lettre of RECHERCHE_EXTENSIONS) await appuyer({ key: lettre, text: lettre });
+    for (const lettre of texte) await appuyer({ key: lettre, text: lettre });
     await attendreCondition(client, ecrite, DELAI_ENVOI_MS);
   }
   return { ouverte: true, saisie: await client.evaluer(saisie) };
@@ -5454,6 +5454,7 @@ installerQuotidien8({
 installerQuotidien9({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ID_AGENT,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, imageDe, toucher, lireJournalFaux, EchecDemarrage, ouvrirTerminal, reglerProfil, pointer,
+  OUTILS_PAGE, chercherExtensions,
 });
 
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------

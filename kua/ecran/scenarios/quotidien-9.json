@@ -1,11 +1,16 @@
 {
-  "titre": "La ligne de commande",
+  "titre": "La ligne de commande, installer une extension",
   "etapes": [
     {
       "nom": "Je lance Kua dans le terminal",
       "attendu": "La commande a écrit le fichier et rendu sa réponse",
       "mode": "agent-ligne-commande",
       "langue": "fr"
+    },
+    {
+      "nom": "J’installe une extension",
+      "attendu": "L’extension est installée et active",
+      "mode": "editeur-extension"
     },
     {
       "nom": "Je refuse une commande",

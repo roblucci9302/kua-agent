@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import * as banc from "../mesurer-coque.mjs";
 import * as q9 from "../quotidien-9.mjs";
 
-const NOMS = ["agent-ligne-commande"];
+const NOMS = ["agent-ligne-commande", "editeur-extension"];
 const ICI = dirname(fileURLToPath(import.meta.url));
 const lire = (...chemin) => readFileSync(join(...chemin), "utf8");
 const faux = lire(ICI, "..", "..", "observer", "faux_modele.py");
@@ -55,6 +55,20 @@ test("quotidien 9 : le faux modèle s'ajoute aux réglages jetables sans rien re
   assert.ok(apres.provider[fournisseur].models[modele]);
 });
 
+test("quotidien 9 : l'extension n'est installée et active qu'avec son dossier et son état à l'écran", () => {
+  const dossier = [`${q9.EXTENSION}-2.25.1-universal`, "extensions.json"];
+  const active = { installer: false, gerer: true, desactivee: false };
+  assert.equal(q9.etatExtension(dossier, active), q9.EXTENSION_REUSSIE);
+  assert.equal(q9.etatExtension([], { installer: true, gerer: false, desactivee: false }), "dossier : absent, panneau : à installer");
+  assert.equal(q9.etatExtension(dossier, { ...active, desactivee: true }), "dossier : présent, panneau : désactivée");
+  assert.equal(q9.etatExtension(dossier, null), "dossier : présent, panneau : absente de la liste");
+});
+
+test("quotidien 9 : la recherche porte l'identifiant exact, et le banc sait l'écrire", () => {
+  assert.equal(q9.RECHERCHE, `@id:${q9.EXTENSION}`);
+  assert.match(lire(ICI, "..", "mesurer-coque.mjs"), /async function chercherExtensions\(client, texte = RECHERCHE_EXTENSIONS\)/);
+});
+
 test("quotidien 9 : un témoin qui n'atteint pas son geste dit « pas pu vérifier », jamais rouge ni vert", async () => {
   const sans = {
     MODES: [], MODES_AGENT: {}, MESURES: {}, delaiMs: 0, EchecDemarrage: class extends Error {},
@@ -70,6 +84,7 @@ test("quotidien 9 : le faux modèle et le banc disent les mêmes mots", () => {
 });
 
 test("quotidien 9 : les scénarios jouent les modes, et un témoin chacun", () => {
-  assert.deepEqual(modes("quotidien-9"), [NOMS[0], "agent-refus"]);
+  assert.deepEqual(modes("quotidien-9"), [NOMS[0], NOMS[1], "agent-refus"]);
+  assert.deepEqual(modes("temoin-quotidien-9-extension"), [`${NOMS[1]}-temoin`, "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-9-ligne-commande"), [`${NOMS[0]}-temoin`, "agent-refus"]);
 });
