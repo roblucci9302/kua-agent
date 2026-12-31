@@ -62,7 +62,7 @@ jobs:
         kua navigateur : d'office >=11
         kua carnets : l'éditeur >=19
         kua carnets : la carte et le fil >=6
-        kua carnets : exécuter, l'éditeur >=29
+        kua carnets : exécuter, l'éditeur >=33
         kua carnets : exécuter, la carte et le fil >=4
         kua textes manifeste livré >=8
         kua modeles du serveur >=17
