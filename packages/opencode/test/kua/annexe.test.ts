@@ -261,8 +261,9 @@ describe("kua annexe : écrire", () => {
   essai("le champ « tools » d'une question n'ajoute aucun outil, ni à cette question ni à la suivante", () =>
     Effect.gen(function* () {
       const { temoin, annexe } = yield* lesDeux()
-      const tools = { write: true, bash: true, read: true, kua_annexe: true }
-      expect((yield* tour(annexe.id, [], { agent: "code", tools })).outils).toEqual(LECTURE)
+      const tools = { write: true, bash: true, read: true }
+      const force = { ...tools, kua_annexe: true }
+      expect((yield* tour(annexe.id, [], { agent: "code", tools: force })).outils).toEqual(LECTURE)
       expect((yield* tour(annexe.id, [], { agent: "code" })).outils).toEqual(LECTURE)
       expect((yield* tour(temoin.id, [], { agent: "code", tools })).outils).toEqual(expect.arrayContaining(["bash", "write"]))
     }),
