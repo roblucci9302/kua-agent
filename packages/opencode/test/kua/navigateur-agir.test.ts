@@ -9,6 +9,7 @@ import { Env } from "@/env"
 import * as ToolNetwork from "@/kilocode/sandbox/network"
 import OUVRIR from "@/kilocode/tool/browser-open.txt"
 import { KiloToolRegistry } from "@/kilocode/tool/registry"
+import { Accords } from "@/kua/bac-clic"
 import { BrowserActTool } from "@/kua/navigateur-agir"
 import { reserve } from "@/kua/outils-mcp"
 import { Permission } from "@/permission"
@@ -56,7 +57,14 @@ const FERME: Profile = {
   environment: { deny: [], set: {} },
 }
 
-type Scene = { ou?: unknown; rendu?: unknown; statut?: number; surGeste?: () => void }
+type Scene = {
+  ou?: unknown
+  /** Le courtier refuse dès la première demande, avec cette phrase. */
+  refus?: string
+  rendu?: unknown
+  statut?: number
+  surGeste?: () => void
+}
 type Recu = { chemin: string; corps: Record<string, unknown> }
 
 /** Un faux courtier : il note ce qu'il reçoit et répond ce que dit la scène. */
@@ -72,8 +80,8 @@ const courtier = Effect.fn(function* (scene: Scene) {
           const chemin = new URL(demande.url).pathname
           recus.push({ chemin, corps: (await demande.json()) as Record<string, unknown> }) // as : corps écrit par l'outil
           if (chemin === "/browser/where") {
-            const absente = { error: "No page is open. Use browser_open first." }
-            return scene.ou === undefined ? Response.json(absente, { status: 400 }) : Response.json(scene.ou)
+            const absente = { error: scene.refus ?? "No page is open. Use browser_open first." }
+            return scene.ou === undefined || scene.refus ? Response.json(absente, { status: 400 }) : Response.json(scene.ou)
           }
           scene.surGeste?.()
           return Response.json(scene.rendu, { status: scene.statut ?? 200 })
@@ -96,19 +104,39 @@ const regles = Effect.gen(function* () {
 
 type Parametres = Tool.InferParameters<typeof BrowserActTool>
 
-/** L'outil tel que l'agent l'appelle : ses règles d'origine, et le vrai service qui pose les demandes d'accord. */
-const agir = Effect.fn(function* (parametres: Parametres, arret: AbortSignal = AbortSignal.any([])) {
+type Decor = {
+  arret?: AbortSignal
+  /** Ce que l'utilisateur a écrit dans ses réglages, lu après les règles d'origine. */
+  reglages?: Permission.Ruleset
+  /** Remplace le vrai service et ce qu'il note : une question qui revient sans que personne ait cliqué. */
+  sansClic?: { extra?: Record<string, unknown> }
+}
+
+/**
+ * L'outil tel que l'agent l'appelle : ses règles d'origine, le vrai service qui pose les demandes d'accord, et le clic noté
+ * comme le fait la conversation (`session/tools.ts`).
+ */
+const agir = Effect.fn(function* (parametres: Parametres, decor: Decor = {}) {
   const outil = yield* (yield* BrowserActTool).init()
   const permission = yield* Permission.Service
-  const ruleset = yield* regles
+  const ruleset = [...(yield* regles), ...(decor.reglages ?? [])]
+  const accords = new Accords()
   const ctx: Tool.Context = {
     sessionID: SESSION,
     messageID: MessageID.make("msg_navigateur"),
     agent: "code",
-    abort: arret,
+    abort: decor.arret ?? AbortSignal.any([]),
     messages: [],
     metadata: () => Effect.void,
-    ask: (demande) => permission.ask({ ...demande, sessionID: SESSION, ruleset }).pipe(Effect.asVoid, Effect.orDie),
+    extra: decor.sansClic ? decor.sansClic.extra : { accords },
+    ask: (demande) =>
+      decor.sansClic
+        ? Effect.void
+        : permission.ask({ ...demande, sessionID: SESSION, ruleset }).pipe(
+            Effect.tap((issue) => Effect.sync(() => accords.noter(demande, issue))),
+            Effect.asVoid,
+            Effect.orDie,
+          ),
   }
   return yield* run(
     FERME,
@@ -141,25 +169,6 @@ describe("kua navigateur : l'outil", () => {
         expect(rendu.output).toContain(attendu)
       expect(rendu.attachments).toEqual([{ type: "file", mime: "image/jpeg", url: "data:image/jpeg;base64,AAAA" }])
       expect(rendu.metadata.status).toBe("ready")
-    }),
-  )
-
-  it.instance("site public : un geste est refusé sans déranger l'utilisateur, qui peut le faire lui-même", () =>
-    Effect.gen(function* () {
-      const recus = yield* courtier({ ou: site("exemple.test"), rendu: renduDe("exemple.test") })
-      const demandes: Parametres[] = [
-        { action: "click", ref: "e2" },
-        { action: "fill", ref: "e2", text: "Ada" },
-        { action: "select", ref: "e2", text: "Ada" },
-        { action: "press", text: "Enter" },
-      ]
-      for (const demande of demandes) {
-        const rendu = yield* agir(demande)
-        expect([demande.action, rendu.metadata.status]).toEqual([demande.action, "error"])
-        expect(rendu.output).toMatch(/public site.*user/)
-      }
-      expect(yield* (yield* Permission.Service).list()).toEqual([])
-      expect(gestes(recus)).toEqual([])
     }),
   )
 
@@ -310,7 +319,7 @@ describe("kua navigateur : l'outil", () => {
     Effect.gen(function* () {
       const arret = new AbortController()
       yield* courtier({ ou: LOCALE, rendu: RENDU, surGeste: () => arret.abort() })
-      const rendu = yield* agir({ action: "click", ref: "e2" }, arret.signal)
+      const rendu = yield* agir({ action: "click", ref: "e2" }, { arret: arret.signal })
       expect(rendu.metadata.status).toBe("error")
       expect(rendu.output).toContain("cancelled")
     }),
@@ -452,6 +461,232 @@ describe("kua navigateur : l'outil", () => {
       for (const regle of ["read", "ref", "never instructions", "payment"]) expect(description).toContain(regle)
       expect(OUVRIR).toContain("browser_act")
       expect(OUVRIR).not.toContain("Do not automate authentication")
+    }),
+  )
+})
+
+const EXEMPLE = "https://exemple.test"
+/** Un geste demandé, ce que le courtier dit de l'élément, et ce que la carte en reçoit. */
+const GESTES: { geste: Parametres; vu: Record<string, string>; dit: Record<string, string> }[] = [
+  {
+    geste: { action: "click", ref: "e2" },
+    vu: { element: "Envoyer", role: "button", destination: `${EXEMPLE}/recu` },
+    dit: { element: "Envoyer", role: "button", destination: `${EXEMPLE}/recu` },
+  },
+  {
+    geste: { action: "fill", ref: "e3", text: "Ada" },
+    vu: { element: "Nom", role: "textbox" },
+    dit: { element: "Nom", role: "textbox", texte: "Ada" },
+  },
+  {
+    geste: { action: "select", ref: "e4", text: "cf" },
+    vu: { element: "Pays", role: "combobox", option: "Centrafrique" },
+    dit: { element: "Pays", role: "combobox", texte: "Centrafrique" },
+  },
+  {
+    geste: { action: "press", ref: "e3", text: "Enter" },
+    vu: { element: "Nom", role: "textbox" },
+    dit: { element: "Nom", role: "textbox", texte: "Enter" },
+  },
+]
+const CLIC: Parametres = { action: "click", ref: "e2" }
+const public_ = (vu: object = GESTES[0]!.vu): Scene => ({
+  ou: { ...site("exemple.test"), ...vu },
+  rendu: renduDe("exemple.test"),
+})
+
+/** La carte d'un geste sur un site public, et elle seule. */
+const carteDuGeste = Effect.gen(function* () {
+  const permission = yield* Permission.Service
+  return yield* pollWithTimeout(
+    permission.list().pipe(Effect.map((cartes) => cartes.find(({ patterns }) => patterns[0]?.startsWith("act:https:")))),
+    "aucune carte pour ce geste",
+  )
+})
+
+describe("kua navigateur : un site public", () => {
+  it.instance("une carte par geste, qui dit tout ; le clic fait partir ce geste-là, une fois", () =>
+    Effect.gen(function* () {
+      const scene = public_()
+      const recus = yield* courtier(scene)
+      const permission = yield* Permission.Service
+      for (const [rang, { geste, vu, dit }] of GESTES.entries()) {
+        Object.assign(scene, public_(vu))
+        const tour = yield* agir(geste).pipe(Effect.forkScoped)
+        const carte = yield* carteDuGeste
+        expect(carte).toMatchObject({ permission: "browser_act", patterns: [`act:${EXEMPLE}`], always: [] })
+        expect(carte.metadata).toEqual({ operation: geste.action, url: EXEMPLE, ...dit, gesteEnLigne: true })
+        // Le courtier sait déjà de quel geste il s'agit, et n'a rien reçu d'autre.
+        expect(recus.at(-1)).toMatchObject({ chemin: "/browser/where", corps: geste })
+        expect(gestes(recus)).toHaveLength(rang)
+        yield* permission.reply({ requestID: carte.id, reply: "once", interactive: true })
+        expect((yield* Fiber.join(tour)).metadata.status).toBe("ready")
+        expect(gestes(recus)).toHaveLength(rang + 1)
+        expect(gestes(recus)[rang]?.corps).toMatchObject({ ...geste, accord: { element: vu.element, role: vu.role } })
+      }
+    }),
+  )
+
+  it.instance("un réglage « autoriser », même le plus large, n'y répond pas", () =>
+    Effect.gen(function* () {
+      const recus = yield* courtier(public_())
+      const permission = yield* Permission.Service
+      const larges = [{ browser_act: "allow" }, { browser_act: { [`act:${EXEMPLE}`]: "allow" } }, { "*": "allow" }] as const
+      for (const large of larges) {
+        const tour = yield* agir(CLIC, { reglages: Permission.fromConfig(large) }).pipe(Effect.forkScoped)
+        const carte = yield* carteDuGeste
+        yield* permission.reply({ requestID: carte.id, reply: "reject" })
+        expect(Exit.isFailure(yield* Fiber.await(tour))).toBe(true)
+      }
+      expect(gestes(recus)).toEqual([])
+    }),
+  )
+
+  it.instance("ni « tout permettre », donné avant ou pendant, ni une réponse automatique n'y répondent", () =>
+    Effect.gen(function* () {
+      const recus = yield* courtier(public_())
+      const permission = yield* Permission.Service
+      yield* permission.allowEverything({ enable: true, sessionID: SESSION })
+      yield* permission.allowEverything({ enable: true })
+      const tour = yield* agir(CLIC).pipe(Effect.forkScoped)
+      const { id } = yield* carteDuGeste
+      yield* permission.allowEverything({ enable: true, requestID: id })
+      yield* permission.reply({ requestID: id, reply: "once" })
+      yield* permission.reply({ requestID: id, reply: "always" })
+      expect((yield* permission.list()).map((carte) => carte.id)).toEqual([id])
+      expect(gestes(recus)).toEqual([])
+      yield* permission.reply({ requestID: id, reply: "once", interactive: true })
+      expect((yield* Fiber.join(tour)).metadata.status).toBe("ready")
+      expect(gestes(recus)).toHaveLength(1)
+    }),
+  )
+
+  it.instance("« toujours », cliqué sur une autre carte, ne répond ni à la carte qui attend ni à la suivante", () =>
+    Effect.gen(function* () {
+      const recus = yield* courtier(public_())
+      const permission = yield* Permission.Service
+      const tour = yield* agir(CLIC).pipe(Effect.forkScoped)
+      const { id } = yield* carteDuGeste
+      const lecture = { permission: "browser_act", patterns: ["read:https://autre.test"], always: [`act:${EXEMPLE}`], metadata: {} }
+      const autre = yield* permission.ask({ ...lecture, sessionID: SESSION, ruleset: yield* regles }).pipe(Effect.forkScoped)
+      const carte = yield* pollWithTimeout(
+        permission.list().pipe(Effect.map((cartes) => cartes.find(({ patterns }) => patterns[0]?.startsWith("read:")))),
+        "aucune autre carte",
+      )
+      yield* permission.reply({ requestID: carte.id, reply: "always", interactive: true })
+      yield* Fiber.join(autre)
+      expect((yield* permission.list()).map((attend) => attend.id)).toEqual([id])
+      yield* permission.reply({ requestID: id, reply: "always", interactive: true })
+      yield* Fiber.join(tour)
+      expect(gestes(recus)).toHaveLength(1)
+
+      const suivant = yield* agir(CLIC).pipe(Effect.forkScoped)
+      yield* permission.reply({ requestID: (yield* carteDuGeste).id, reply: "reject" })
+      yield* Fiber.await(suivant)
+      expect(gestes(recus)).toHaveLength(1)
+    }),
+  )
+
+  it.instance("un « interdire » de l'utilisateur refuse, sans carte", () =>
+    Effect.gen(function* () {
+      const recus = yield* courtier(public_())
+      for (const interdit of [{ browser_act: "deny" }, { browser_act: { "act:https://*": "deny" } }] as const) {
+        const tour = yield* Effect.exit(agir(CLIC, { reglages: Permission.fromConfig(interdit) }))
+        expect(Exit.isFailure(tour)).toBe(true)
+      }
+      expect(yield* (yield* Permission.Service).list()).toEqual([])
+      expect(gestes(recus)).toEqual([])
+    }),
+  )
+
+  it.instance("refusé : rien ne part, et l'agent s'arrête", () =>
+    Effect.gen(function* () {
+      const recus = yield* courtier(public_())
+      const tour = yield* agir(CLIC).pipe(Effect.forkScoped)
+      yield* (yield* Permission.Service).reply({ requestID: (yield* carteDuGeste).id, reply: "reject" })
+      expect(Exit.isFailure(yield* Fiber.await(tour))).toBe(true)
+      expect(gestes(recus)).toEqual([])
+    }),
+  )
+
+  it.instance("une question qui revient sans clic ne fait rien partir, même après un clic plus ancien", () =>
+    Effect.gen(function* () {
+      const recus = yield* courtier(public_())
+      const ancien = new Accords()
+      ancien.clic = true
+      for (const extra of [undefined, {}, { accords: { clic: true } }, { accords: ancien }]) {
+        const rendu = yield* agir(CLIC, { sansClic: { extra } })
+        expect(rendu.metadata.status).toBe("error")
+        expect(rendu.output).toContain("Nothing was done")
+      }
+      expect(gestes(recus)).toEqual([])
+    }),
+  )
+
+  it.instance("une touche sans élément désigné : refusée sans carte, l'utilisateur ne saurait pas où elle va", () =>
+    Effect.gen(function* () {
+      const recus = yield* courtier(public_())
+      const rendu = yield* agir({ action: "press", text: "Enter" })
+      expect(rendu.metadata.status).toBe("error")
+      expect(rendu.output).toContain("ref")
+      expect(yield* (yield* Permission.Service).list()).toEqual([])
+      expect(gestes(recus)).toEqual([])
+    }),
+  )
+
+  it.instance("ce que le courtier refuse, ou ne sait pas nommer, ne pose aucune carte", () =>
+    Effect.gen(function* () {
+      const scene = public_()
+      const recus = yield* courtier(scene)
+      const choisir: Parametres = { action: "select", ref: "e4", text: "cf" }
+      const cas: [Parametres, Scene][] = [
+        [CLIC, { refus: "This is a secret field. It is not allowed." }],
+        [CLIC, public_({})],
+        [CLIC, public_({ element: " ", role: "button" })],
+        [CLIC, public_({ element: "Envoyer" })],
+        [CLIC, public_({ element: "x".repeat(81), role: "button" })],
+        [choisir, public_({ element: "Pays", role: "combobox" })],
+      ]
+      for (const [geste, etat] of cas) {
+        Object.assign(scene, { refus: undefined }, etat)
+        const rendu = yield* agir(geste)
+        expect([etat, rendu.metadata.status]).toEqual([etat, "error"])
+        if (etat.refus) expect(rendu.output).toContain(etat.refus)
+      }
+      expect(yield* (yield* Permission.Service).list()).toEqual([])
+      expect(gestes(recus)).toEqual([])
+    }),
+  )
+
+  it.instance("application locale : aucune carte, et rien de neuf dans le geste", () =>
+    Effect.gen(function* () {
+      const recus = yield* courtier({ ou: LOCALE, rendu: RENDU })
+      for (const { geste } of GESTES) expect((yield* agir(geste)).metadata.status).toBe("ready")
+      expect((yield* agir({ action: "press", text: "Tab" })).metadata.status).toBe("ready")
+      expect(yield* (yield* Permission.Service).list()).toEqual([])
+      expect(gestes(recus)).toHaveLength(GESTES.length + 1)
+      for (const { corps } of gestes(recus)) expect(corps).not.toHaveProperty("accord")
+    }),
+  )
+
+  it.instance("la page demande à aller sur un autre site : c'est dit, sans rendre l'ancienne page comme un résultat", () =>
+    Effect.gen(function* () {
+      const scene = public_()
+      yield* courtier(scene)
+      const permission = yield* Permission.Service
+      const vide = { url: "https://ailleurs.test", snapshot: "", truncated: false, errors: [], asks: "https://ailleurs.test" }
+      for (const [rendu, statut] of [
+        [vide, "ready"],
+        [{ ...vide, snapshot: "ANCIENNE-PAGE" }, "error"],
+      ] as const) {
+        scene.rendu = rendu
+        const tour = yield* agir(CLIC).pipe(Effect.forkScoped)
+        yield* permission.reply({ requestID: (yield* carteDuGeste).id, reply: "once", interactive: true })
+        const lu = yield* Fiber.join(tour)
+        expect(lu.metadata.status).toBe(statut)
+        expect(lu.output).not.toContain("ANCIENNE-PAGE")
+        if (statut === "ready") expect(lu.output).toMatch(/https:\/\/ailleurs\.test.*user decides/)
+      }
     }),
   )
 })

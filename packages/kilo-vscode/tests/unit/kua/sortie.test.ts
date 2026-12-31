@@ -75,6 +75,7 @@ describe("kua bac : sortie ecran", () => {
     const enAttente = [
       { id: "sortie", metadata: { sandboxEscalation: true } },
       { id: "ordinaire", metadata: {} },
+      { id: "geste", metadata: { gesteEnLigne: true } },
     ]
     Object.assign(vscode.workspace, {
       getConfiguration: () => ({ get: () => true, inspect: () => ({ globalValue: true }), update: async () => {} }),
@@ -106,8 +107,10 @@ describe("kua bac : sortie ecran", () => {
     expect(await geste.approve(demande(enAttente[0]!))).toBe(false)
     expect(reponses).not.toContain("sortie")
     expect(await geste.approve(demande(enAttente[1]!))).toBe(true)
+    // Un geste de l'agent sur un site public attend un vrai clic, lui aussi.
+    expect(await geste.approve(demande(enAttente[2]!))).toBe(false)
     expect(reponses).toEqual(["ordinaire"])
-    // Éteinte puis rallumée, elle répond à tout ce qui attendait déjà, sauf à la sortie.
+    // Éteinte puis rallumée, elle répond à tout ce qui attendait déjà, sauf à la sortie et au geste.
     enAttente.push({ id: "ancienne", metadata: {} })
     await geste.toggle()
     expect(await geste.toggle()).toBe(true)

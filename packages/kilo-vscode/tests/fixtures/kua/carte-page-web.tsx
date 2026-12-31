@@ -38,15 +38,19 @@ const config = {
   homeDir: () => "/home/me",
 }
 
-function monter(langue: string, url: string, marque: Record<string, unknown> = { siteInconnu: true, sandboxEscalation: true }) {
+function monter(
+  langue: string,
+  url: string,
+  marque: Record<string, unknown> = { siteInconnu: true, sandboxEscalation: true },
+  outil = { toolName: "webfetch", patterns: [url] },
+) {
   const racine = document.createElement("div")
   document.body.append(racine)
   const reponses: string[] = []
   const requete: PermissionRequest = {
     id: "permission-1",
     sessionID: "session-1",
-    toolName: "webfetch",
-    patterns: [url],
+    ...outil,
     always: [],
     args: { url, ...marque },
   }
@@ -132,6 +136,23 @@ for (const [url, marque] of [
     assert.equal(carte.racine.querySelector('[data-kua="page-adresse"]'), null)
     assert((carte.racine.textContent ?? "").includes(url))
     assert.equal(carte.boutons()[0]?.textContent?.trim(), "Autoriser une fois")
+  } finally {
+    carte.fin()
+  }
+}
+
+// Avec l'argument « navigateur » : un geste de l'agent sur un site public (tests/unit/kua/accord-libelles.test.ts).
+if (process.argv.includes("navigateur")) {
+  const site = "https://exemple.com"
+  const geste = { operation: "fill", element: "Nom", role: "textbox", texte: "Awa", gesteEnLigne: true }
+  const carte = monter("fr", site, geste, { toolName: "browser_act", patterns: [`act:${site}`] })
+  try {
+    assert.equal(carte.lire('[data-slot="permission-patterns-title"]'), "Écrire « Awa » dans « Nom »")
+    assert.equal(carte.lire('[data-slot="permission-pattern"]'), site)
+    assert.equal(carte.racine.querySelector('[data-slot="permission-rules-section"]'), null)
+    assert.deepEqual(carte.boutons().map((bouton) => bouton.textContent?.trim()), ["Autoriser une fois", "Refuser"])
+    for (const bouton of carte.boutons()) bouton.click()
+    assert.deepEqual(carte.reponses, ["once", "reject"])
   } finally {
     carte.fin()
   }

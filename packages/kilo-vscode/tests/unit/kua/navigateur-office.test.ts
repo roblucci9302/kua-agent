@@ -172,16 +172,17 @@ describe("kua navigateur : d'office", () => {
     expect(vus.map((options) => porte(options).length)).toEqual([0, 2, 0])
   })
 
-  it("la carte d'accord et les Réglages ne promettent que la lecture sur un site public", () => {
-    for (const [langue, attendu] of [
-      ["fr", /Lire la page de ce site.*https:\/\/exemple\.test$/],
-      ["en", /Read the page of this site.*https:\/\/exemple\.test$/],
+  it("sur un site public, la carte distingue lire et agir, et les Réglages disent l'accord à chaque geste", () => {
+    for (const [langue, lire, agir, chacun] of [
+      ["fr", /^Lire la page de ce site.*https:\/\/exemple\.test$/, /^Agir sur la page de ce site.*https:\/\/exemple\.test$/, /à chaque geste/],
+      ["en", /^Read the page of this site.*https:\/\/exemple\.test$/, /^Act on the page of this site.*https:\/\/exemple\.test$/, /each time/],
     ] as const) {
       const dire = (cle: string) => texteKua(langue, cle) ?? cle
-      expect(regleDuNavigateur("read:https://exemple.test", dire)).toMatch(attendu)
+      expect(regleDuNavigateur("read:https://exemple.test", dire)).toMatch(lire)
+      expect(regleDuNavigateur("act:https://exemple.test", dire)).toMatch(agir)
       expect(regleDuNavigateur("act:local", dire)).toBe(dire("kua.accord.agirLocal"))
       for (const cle of ["settings.autoApprove.tool.browser_act", "settings.permissions.tool.browser_act.description"])
-        expect([cle, texteReglages(langue, cle)]).toEqual([cle, expect.stringMatching(/seulement|only/)])
+        expect([cle, texteReglages(langue, cle)]).toEqual([cle, expect.stringMatching(chacun)])
     }
   })
 })

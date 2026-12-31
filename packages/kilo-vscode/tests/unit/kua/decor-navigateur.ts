@@ -5,6 +5,7 @@ import { Window, type HTMLElement as Element } from "happy-dom"
 import { BrowserBroker, type BrowserBrokerOptions } from "../../../src/services/browser-automation/browser-broker"
 
 type Geste = { geste: string; ref?: string; valeur?: string }
+type Attente = { timeout?: number }
 type Fonction = (...arguments_: never[]) => unknown
 export type Options = NonNullable<Parameters<NonNullable<BrowserBrokerOptions["launch"]>>[0]>
 
@@ -54,6 +55,8 @@ const ROLES: Record<string, string> = { A: "link", BUTTON: "button", SELECT: "co
 
 export class FaussePage {
   readonly journal: Geste[] = []
+  /** Le temps laissé à l'élément pour répondre, geste par geste. */
+  readonly delais: (number | undefined)[] = []
   readonly photos: { mask?: { cadre: FauxCadre; selecteur: string }[] }[] = []
   readonly ecoutes = new Map<string, ((valeur: unknown) => void)[]>()
   readonly principal: FauxCadre
@@ -135,12 +138,17 @@ export class FaussePage {
       evaluate: async (fonction: Fonction, valeur?: unknown) =>
         jouer(cadre.fenetre, fonction, element, (valeur as { element?: Element } | undefined)?.element ?? valeur), // as : essai
       focus: async () => element.focus(),
-      click: () => this.noter({ geste: "click", ref }),
-      fill: async (texte: string) => {
+      click: (options?: Attente) => {
+        this.delais.push(options?.timeout)
+        return this.noter({ geste: "click", ref })
+      },
+      fill: async (texte: string, options?: Attente) => {
+        this.delais.push(options?.timeout)
         await this.noter({ geste: "fill", ref, valeur: texte })
         Object.assign(element, { value: texte })
       },
-      selectOption: async (texte: string) => {
+      selectOption: async (texte: string, options?: Attente) => {
+        this.delais.push(options?.timeout)
         await this.noter({ geste: "select", ref, valeur: texte })
         return [texte]
       },
@@ -216,7 +224,16 @@ export async function monter(options: Partial<BrowserBrokerOptions> = {}) {
     poster,
     qui,
     file,
-    ou: (session: string) => poster("/browser/where", qui(session)),
+    ou: (session: string, geste: Record<string, unknown> = {}) => poster("/browser/where", { ...qui(session), ...geste }),
+    /** Un geste sur un site public, comme le moteur : dire lequel, attendre le clic (`pendant`), puis l'envoyer. */
+    async accorder(session: string, geste: Record<string, unknown>, pendant?: () => unknown): Promise<Reponse> {
+      const demande = await poster("/browser/where", { ...qui(session), ...geste })
+      if (demande.statut !== 200) return demande
+      await pendant?.()
+      const { browserId, origin, navigation, element, role } = demande.corps
+      const accord = { element, role }
+      return poster("/browser/act", { ...qui(session), ...geste, browserId, origin, navigation, accord })
+    },
     async ouvrir(session: string, page: FaussePage, url = "http://localhost:3000/") {
       file.push(page)
       const { statut, corps } = await poster("/browser/open", { ...qui(session), url })

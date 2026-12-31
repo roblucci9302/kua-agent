@@ -19,9 +19,15 @@ const FORMULAIRE = `
   <button aria-label="Valider" data-ref="e2">Valider</button>
   <select aria-label="Pays" data-ref="e3"><option>France</option></select>`
 
+/** Des champs secrets que seul leur nom trahit. */
+const NOMS_SECRETS = [
+  ...["name=otp", "id=user_mdp", "name=motdepasse", "id=IBAN", "name=card_number", "id=cardnum"],
+  ...["name=security-code", "name=security_code", "id=securityCode"],
+]
+
 /** Une page ouverte et déjà lue par l'agent : ses repères sont connus. */
-async function lue(contenu: ConstructorParameters<typeof FaussePage>[0], url?: string) {
-  const montage = await nouveau()
+async function lue(contenu: ConstructorParameters<typeof FaussePage>[0], url?: string, options?: Parameters<typeof monter>[0]) {
+  const montage = await nouveau(options)
   const page = await montage.ouvrir("ses_a", new FaussePage(contenu), url)
   const premier = await montage.agir("ses_a", { action: "read" })
   expect(premier.statut).toBe(200)
@@ -118,22 +124,6 @@ describe("kua navigateur : les gestes", () => {
     }
     await montage.courtier.refresh("ses_a")
     expect((await agir({ action: "click", ref: "e2" })).statut).toBe(400)
-    expect(page.journal).toEqual([])
-  })
-
-  it("site public : l'agent lit, et aucun geste n'y part", async () => {
-    const { premier, page, agir } = await lue({ html: FORMULAIRE }, SITE)
-    expect(premier.corps.snapshot).toContain("Valider")
-    for (const geste of [
-      { action: "click", ref: "e2" },
-      { action: "fill", ref: "e1", text: "essai" },
-      { action: "select", ref: "e3", text: "France" },
-      { action: "press", text: "Enter" },
-    ]) {
-      const { statut, corps } = await agir(geste)
-      expect([geste.action, statut]).toEqual([geste.action, 400])
-      expect(corps.error).toMatch(/public site.*user/)
-    }
     expect(page.journal).toEqual([])
   })
 
@@ -251,7 +241,7 @@ describe("kua navigateur : les gestes", () => {
   })
 
   it("un champ que son nom désigne est secret aussi, même en texte ordinaire", async () => {
-    const attributs = ["name=user_pass", "id=Pwd2", "name=client_secret", "id=cvc", "name=carteCVV", "name=cardNumber", "id=card-number", "autocomplete=x-pass"]
+    const attributs = ["name=user_pass", "id=Pwd2", "name=client_secret", "id=cvc", "name=carteCVV", "name=cardNumber", "id=card-number", "autocomplete=x-pass", ...NOMS_SECRETS]
     for (const attribut of attributs) {
       const html = `<input type="text" ${attribut} aria-label="Champ" data-ref="e1" value="valeur inventée">
         <input type="submit" name="reset-password" value="Envoyer"><button aria-label="Envoyer" data-ref="e2"></button>`
@@ -534,5 +524,289 @@ describe("kua navigateur : les gestes", () => {
       expect([chemin, statut]).toEqual([chemin, 401])
     }
     expect(page.journal).toEqual([])
+  })
+})
+
+const BOUTIQUE = `
+  <form action="https://boutique.example/recu?panier=7">
+    <input aria-label="Nom" data-ref="e1"><button aria-label="Envoyer" data-ref="e2">Envoyer</button>
+  </form>
+  <select aria-label="Pays" data-ref="e3"><option value="fr">France</option><option value="cf">Centrafrique</option></select>
+  <a href="https://ailleurs.example/aide?x=1" aria-label="Aide" data-ref="e4">Aide</a>`
+const ENVOYER = { action: "click", ref: "e2" }
+
+/** Un site public, ouvert et lu, avec le trajet entier d'un geste : ce que montre la carte, le clic, le geste. */
+async function surLeSite(contenu: ConstructorParameters<typeof FaussePage>[0], options?: Parameters<typeof monter>[0]) {
+  const { montage, page } = await lue(contenu, SITE, options)
+  return {
+    montage,
+    page,
+    document: page.principal.fenetre.document,
+    carte: (geste: Record<string, unknown>) => montage.ou("ses_a", geste),
+    accorder: (geste: Record<string, unknown>, pendant?: () => unknown) => montage.accorder("ses_a", geste, pendant),
+  }
+}
+
+describe("kua navigateur : les gestes accordés", () => {
+  it("avant la carte, le courtier dit l'élément, l'option et où le geste envoie, et ne fait rien", async () => {
+    const { montage, page, carte } = await surLeSite({ html: BOUTIQUE })
+    const recu = "https://boutique.example/recu"
+    const cas = [
+      [ENVOYER, { element: "Envoyer", role: "button", destination: recu }],
+      [{ action: "fill", ref: "e1", text: "Awa" }, { element: "Nom", role: "textbox" }],
+      [{ action: "press", ref: "e1", text: "Enter" }, { element: "Nom", role: "textbox", destination: recu }],
+      [{ action: "press", ref: "e1", text: "Tab" }, { element: "Nom", role: "textbox" }],
+      [{ action: "select", ref: "e3", text: "cf" }, { element: "Pays", role: "combobox", option: "Centrafrique" }],
+      [{ action: "select", ref: "e3", text: "France" }, { element: "Pays", role: "combobox", option: "France" }],
+      [{ action: "click", ref: "e4" }, { element: "Aide", role: "link", destination: "https://ailleurs.example/aide" }],
+    ] as const
+    const ici = (await montage.ou("ses_a")).corps
+    expect(ici).not.toHaveProperty("element")
+    for (const [geste, vu] of cas) expect(await carte(geste)).toEqual({ statut: 200, corps: { ...ici, ...vu } })
+    expect(page.journal).toEqual([])
+  })
+
+  it("accordé, chaque geste part, et une seule fois", async () => {
+    const { montage, page, accorder } = await surLeSite({ html: BOUTIQUE })
+    const gestes = [
+      { action: "fill", ref: "e1", text: "Awa" },
+      { action: "select", ref: "e3", text: "cf" },
+      { action: "press", ref: "e1", text: "Enter" },
+      ENVOYER,
+    ]
+    for (const geste of gestes) {
+      const { statut, corps } = await accorder(geste)
+      expect([geste, statut]).toEqual([geste, 200])
+      expect(corps.snapshot).toContain("Envoyer")
+    }
+    const partis = [
+      { geste: "fill", ref: "e1", valeur: "Awa" },
+      { geste: "select", ref: "e3", valeur: "cf" },
+      { geste: "press", valeur: "Enter" },
+      { geste: "click", ref: "e2" },
+    ]
+    expect(page.journal).toEqual(partis)
+    const accord = { element: "Envoyer", role: "button" }
+    expect((await montage.agir("ses_a", { ...ENVOYER, accord })).statut).toBe(400)
+    expect(page.journal).toEqual(partis)
+  })
+
+  it("sans accord, ou avec celui d'un autre geste, rien ne part", async () => {
+    const { montage, page, carte } = await surLeSite({ html: BOUTIQUE })
+    const accord = { element: "Envoyer", role: "button" }
+    const jamais = async (geste: Record<string, unknown>) => {
+      const { statut, corps } = await montage.agir("ses_a", geste)
+      expect([geste, statut]).toEqual([geste, 400])
+      expect(corps.error).toContain("Nothing was done")
+    }
+    for (const geste of [
+      ENVOYER,
+      { action: "fill", ref: "e1", text: "essai" },
+      { action: "select", ref: "e3", text: "France" },
+      { action: "press", ref: "e1", text: "Enter" },
+      { ...ENVOYER, accord },
+      { ...ENVOYER, accord: true },
+    ])
+      await jamais(geste)
+    await carte(ENVOYER)
+    await carte({ action: "fill", ref: "e1", text: "Awa" })
+    await jamais({ action: "click", ref: "e4", accord })
+    await jamais({ action: "fill", ref: "e1", text: "Autre", accord: { element: "Nom", role: "textbox" } })
+    await jamais({ ...ENVOYER, accord: { element: "Aide", role: "button" } })
+    expect((await montage.agir("ses_a", { action: "press", text: "Enter", accord })).statut).toBe(400)
+    expect(page.journal).toEqual([])
+  })
+
+  it("nom, rôle, destination ou option changés pendant la carte : rien n'est fait, la page a changé", async () => {
+    const long = `Envoyer ${"x".repeat(100)}`
+    const choisir = { action: "select", ref: "e3", text: "cf" }
+    type Site = Awaited<ReturnType<typeof surLeSite>>
+    const cas: [Record<string, unknown>, (site: Site) => void][] = [
+      [ENVOYER, ({ document }) => document.querySelector("button")!.setAttribute("aria-label", "Payer")],
+      // La carte coupe un long nom : la suite, qu'elle ne montre pas, compte aussi.
+      [ENVOYER, ({ document }) => document.querySelector("button")!.setAttribute("aria-label", `${long} et payer`)],
+      [ENVOYER, ({ page }) => void (page.releve = () => `- link "${long}" [ref=e2]`)],
+      [ENVOYER, ({ document }) => document.querySelector("form")!.setAttribute("action", "https://ailleurs.example/")],
+      [ENVOYER, ({ document }) => document.querySelector("form")!.setAttribute("action", "https://boutique.example/recu?panier=8")],
+      [choisir, ({ document }) => void (document.querySelectorAll("option")[1]!.textContent = "Tchad")],
+    ]
+    for (const [rang, [geste, changer]] of cas.entries()) {
+      const site = await surLeSite({ html: BOUTIQUE.replace('aria-label="Envoyer"', `aria-label="${long}"`) })
+      const { statut, corps } = await site.accorder(geste, () => changer(site))
+      expect([rang, statut]).toEqual([rang, 400])
+      expect(corps.error).toContain("page changed")
+      expect(site.page.journal).toEqual([])
+    }
+  })
+
+  it("élément remplacé par un autre tout pareil, ou disparu : rien n'est fait", async () => {
+    for (const remplacer of [true, false]) {
+      const { page, document, accorder } = await surLeSite({ html: BOUTIQUE })
+      const { statut, corps } = await accorder(ENVOYER, () => {
+        const bouton = document.querySelector("button")!
+        if (remplacer) bouton.replaceWith(bouton.cloneNode(true))
+        else bouton.remove()
+      })
+      expect([remplacer, statut]).toEqual([remplacer, 400])
+      expect(corps.error).toContain("read")
+      expect(page.journal).toEqual([])
+    }
+  })
+
+  it("page rechargée ou partie ailleurs pendant la carte : rien n'est fait ; un repère d'avant ne pose pas de carte", async () => {
+    const { montage, page, carte, accorder } = await surLeSite({ html: BOUTIQUE })
+    expect((await accorder(ENVOYER, () => montage.courtier.refresh("ses_a"))).statut).toBe(400)
+    const perime = await carte(ENVOYER)
+    expect(perime.statut).toBe(400)
+    expect(perime.corps.error).toContain("last snapshot")
+    await montage.agir("ses_a", { action: "read" })
+    const parti = await accorder(ENVOYER, () => void (page.principal.adresse = "https://ailleurs.example/"))
+    expect(parti.statut).toBe(400)
+    expect(parti.corps.error).toContain("another site")
+    expect(page.journal).toEqual([])
+  })
+
+  it("champ secret : refusé avant la carte, et s'il le devient pendant ; l'utilisateur le remplit lui-même", async () => {
+    const attributs = ["type=password", "autocomplete=one-time-code", "autocomplete=cc-number", "name=user_pass", ...NOMS_SECRETS]
+    for (const attribut of attributs) {
+      const html = `<label aria-label="Étiquette" data-ref="e2"><input ${attribut} aria-label="Champ" data-ref="e1"></label>`
+      const { carte } = await surLeSite({ html })
+      for (const geste of [
+        { action: "fill", ref: "e1", text: "essai" },
+        { action: "fill", ref: "e2", text: "essai" },
+        { action: "press", ref: "e1", text: "Enter" },
+        { action: "click", ref: "e1" },
+      ]) {
+        const { statut, corps } = await carte(geste)
+        expect([attribut, geste, statut]).toEqual([attribut, geste, 400])
+        expect(corps.error).toMatch(/not allowed.*user/)
+      }
+    }
+    const { page, document, carte, accorder } = await surLeSite({
+      html: `${BOUTIQUE}<input type="submit" name="reset-password" aria-label="Oublié" data-ref="e5">`,
+    })
+    const remplir = { action: "fill", ref: "e1", text: "essai" }
+    const devenu = await accorder(remplir, () => document.querySelector("input")!.setAttribute("type", "password"))
+    expect(devenu.statut).toBe(400)
+    expect(page.journal).toEqual([])
+    // Un bouton n'est pas un champ, même quand son nom parle de mot de passe.
+    expect((await carte({ action: "click", ref: "e5" })).statut).toBe(200)
+  })
+
+  it("fichier, cadre d'un autre site, et ce qui porte un cadre : refusés avant la carte", async () => {
+    const html = `<input type="file" aria-label="Fichier" data-ref="e1">
+      <div aria-label="Boîte" data-ref="e2"><iframe aria-label="Cadre" data-ref="e3" data-cadre="0"></iframe></div>
+      <button aria-label="Ici [ref=f1e1]" data-ref="e4"></button>`
+    const cadres = [{ url: "https://pub.example/", html: '<button aria-label="Payer" data-ref="f1e1"></button>' }]
+    const { page, carte } = await surLeSite({ html, cadres })
+    for (const [geste, dit] of [
+      [{ action: "click", ref: "f1e1" }, "another site"],
+      [{ action: "click", ref: "e1" }, "File fields"],
+      [{ action: "click", ref: "e2" }, "frame"],
+    ] as const) {
+      const { statut, corps } = await carte(geste)
+      expect([geste, statut]).toEqual([geste, 400])
+      expect(corps.error).toContain(dit)
+    }
+    expect(page.journal).toEqual([])
+  })
+
+  it("un texte ou une touche ne va qu'à l'élément de la carte, même si la page déplace le focus", async () => {
+    for (const geste of [
+      { action: "fill", ref: "e1", text: "essai" },
+      { action: "press", ref: "e1", text: "Enter" },
+    ]) {
+      const { page, document, accorder } = await surLeSite({ html: `${BOUTIQUE}<input id="autre" aria-label="Autre">` })
+      document.querySelector("input")!.addEventListener("focus", () => document.getElementById("autre")!.focus())
+      expect([geste, (await accorder(geste)).statut]).toEqual([geste, 400])
+      expect(page.journal).toEqual([])
+    }
+  })
+
+  it("ce que la carte ne saurait pas nommer justement est refusé avant elle", async () => {
+    const html = `<table><tbody><tr><td contenteditable="true" data-ref="e1">Salaire 3200</td></tr></tbody></table>
+      <button data-ref="e2"></button><div data-ref="e3"><a href="https://ailleurs.example/">Aide</a><p>Bas</p></div>
+      <select data-ref="e4"><option>France</option></select>`
+    const releve = () =>
+      '- cell "Salaire 3200" [ref=e1]\n- button [ref=e2]\n- group "Pied" [ref=e3]\n- combobox "Pays" [ref=e4]'
+    const { page, carte } = await surLeSite({ html, releve })
+    for (const geste of [
+      { action: "click", ref: "e1" },
+      { action: "click", ref: "e2" },
+      { action: "click", ref: "e3" },
+      { action: "select", ref: "e4", text: "Tchad" },
+      { action: "press", text: "Enter" },
+    ])
+      expect([geste, (await carte(geste)).statut]).toEqual([geste, 400])
+    expect(page.journal).toEqual([])
+  })
+
+  it("nom et destination trop longs : coupés, et la coupe se voit ; une valeur secrète y reste cachée", async () => {
+    const secret = "valeur inventée"
+    const html = `<input type="password" value="${secret}"><button aria-label="${"x".repeat(200)}" data-ref="e1"></button>
+      <a href="https://ailleurs.example/${"y".repeat(400)}" aria-label="Copier ${secret}" data-ref="e2"></a>`
+    const { carte } = await surLeSite({ html })
+    expect((await carte({ action: "click", ref: "e1" })).corps.element).toBe(`${"x".repeat(79)}…`)
+    const { element, destination } = (await carte({ action: "click", ref: "e2" })).corps
+    expect(element).toBe("Copier [hidden]")
+    expect(destination).toMatch(/^https:\/\/ailleurs\.example\/y+…$/)
+    expect(String(destination)).toHaveLength(200)
+  })
+
+  it("le geste mène à un autre site : son contenu ne sort pas, et l'ancienne page n'est pas rendue comme un résultat", async () => {
+    const { page, accorder } = await surLeSite({ html: BOUTIQUE })
+    page.surGeste = () => {
+      page.principal.adresse = "https://ailleurs.example/compte?id=7"
+      page.titre = "Compte privé"
+    }
+    const parti = await accorder(ENVOYER)
+    expect(parti.corps).toMatchObject({ moved: "https://ailleurs.example", snapshot: "" })
+    expect(JSON.stringify(parti.corps)).not.toMatch(/Compte privé|id=7/)
+
+    // Le passage attend la réponse de l'utilisateur, dans la fenêtre de l'éditeur.
+    const passages: ((url: URL) => Promise<boolean>)[] = []
+    const attend = await surLeSite(
+      { html: BOUTIQUE },
+      {
+        network: async (_page, { approve }) => {
+          passages.push(approve)
+          return { active: true, authorize: () => undefined, close: async () => undefined }
+        },
+      },
+    )
+    attend.montage.courtier.bind(
+      (route) => route,
+      () => new Promise<boolean>(() => undefined),
+    )
+    const seconde = await attend.montage.ouvrir("ses_b", new FaussePage({ html: BOUTIQUE }), SITE)
+    await attend.montage.agir("ses_b", { action: "read" })
+    seconde.surGeste = () => void passages.at(-1)!(new URL("https://ailleurs.example/x"))
+    const { statut, corps } = await attend.montage.accorder("ses_b", { action: "click", ref: "e4" })
+    expect(statut).toBe(200)
+    expect(corps).toMatchObject({ asks: "https://ailleurs.example", snapshot: "" })
+    expect(corps).not.toHaveProperty("title")
+  })
+
+  it("l'élément a une seconde pour répondre ; sans réponse, rien ne se rejoue sans nouvelle carte", async () => {
+    const { montage, page, accorder } = await surLeSite({ html: BOUTIQUE })
+    page.surGeste = () => {
+      throw new Error("elementHandle.click: Timeout 1000ms exceeded.")
+    }
+    const { statut, corps } = await accorder(ENVOYER)
+    expect([statut, corps.error]).toEqual([400, expect.stringContaining("did not respond")])
+    page.surGeste = undefined
+    const accord = { element: "Envoyer", role: "button" }
+    expect((await montage.agir("ses_a", { ...ENVOYER, accord })).statut).toBe(400)
+    expect(page.journal).toEqual([])
+    expect(page.delais).toEqual([1_000])
+  })
+
+  it("application locale : le courtier n'annonce rien, ne demande aucun accord, et laisse cinq secondes comme avant", async () => {
+    const { montage, page, agir } = await lue({ html: `${BOUTIQUE}<input type="password" aria-label="Code" data-ref="e5">` })
+    const ici = (await montage.ou("ses_a")).corps
+    expect((await montage.ou("ses_a", { action: "fill", ref: "e5", text: "essai" })).corps).toEqual(ici)
+    expect((await agir({ action: "fill", ref: "e5", text: "essai" })).statut).toBe(200)
+    expect((await agir(ENVOYER)).statut).toBe(200)
+    expect(page.delais).toEqual([5_000, 5_000])
   })
 })
