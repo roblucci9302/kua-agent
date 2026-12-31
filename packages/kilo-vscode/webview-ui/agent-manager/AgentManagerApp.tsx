@@ -191,7 +191,8 @@ import { createDiffReviewScope } from "./diff-review-scope"
 import { dispatchInitialPrompt, seedInitialVariant } from "./initial-message"
 import { SidebarToggleButton } from "./SidebarToggleButton"
 import { setTabWidths } from "./tab-widths"
-import { clampPanelWidth, createPanelResize, maxPanelWidth, minPanelWidth, SidePanel } from "./side-panel-layout"
+import { clampPanelWidth, createPanelResize, SidePanel } from "./side-panel-layout" // kua_change
+import { creerPlaceGestionnaire } from "../src/kua/largeurs-gestionnaire" // kua_change
 import { createSidePanel, sideHostNeeded } from "./side-panel-state"
 import { SubagentPanel } from "./SubagentPanel"
 import { DocumentPanelHost } from "./documents/DocumentPanelHost"
@@ -302,9 +303,6 @@ const AgentManagerContent: Component = () => {
   }
   const [sidebarWidth, setSidebarWidth] = createSignal(persisted?.sidebarWidth ?? DEFAULT_SIDEBAR_WIDTH)
   const sidebar = createSidebarCollapse(vscode, { initial: persisted?.sidebarCollapsed })
-  const sidebarCollapsed = sidebar.collapsed
-  const expandSidebar = sidebar.expand
-  const toggleSidebar = sidebar.toggle
   let sidebarRaf: number | undefined
   let pendingSidebarWidth: number | undefined
   const [history, setHistory] = createSignal(false)
@@ -362,8 +360,17 @@ const AgentManagerContent: Component = () => {
   const diffLoading = diffs.diffLoading
   const setDiffLoading = diffs.setDiffLoading
   const diffNotices = diffs.diffNotices
-  const [panelWidth, setPanelWidth] = createSignal(clampPanelWidth(persisted?.sidePanelWidth, window.innerWidth))
+  // kua_change: la largeur choisie, gardée telle quelle ; celle qu'on montre est `panelWidth`, plus bas.
+  const [largeurChoisie, setPanelWidth] = createSignal(clampPanelWidth(persisted?.sidePanelWidth, window.innerWidth))
   const resizeSide = createPanelResize(setPanelWidth, () => window.innerWidth)
+  // kua_change: start - la conversation reste lisible quand un panneau s'ouvre (src/kua/largeurs-gestionnaire.ts)
+  const place = creerPlaceGestionnaire(sidebar, {
+    liste: sidebarWidth,
+    voulue: largeurChoisie,
+    ouvert: () => sidePanel() !== null,
+  })
+  const { collapsed: sidebarCollapsed, expand: expandSidebar, toggle: toggleSidebar, panneau: panelWidth } = place
+  // kua_change: end
   const showSideTerminal = () => {
     closeHistory()
     setReviewActive(false)
@@ -739,7 +746,7 @@ const AgentManagerContent: Component = () => {
     },
     key: () => registry.active().id,
     width: sidebarWidth,
-    panelWidth,
+    panelWidth: largeurChoisie, // kua_change
     get: () => vscode.getState<Record<string, unknown>>(),
     set: (value) => vscode.setState(value),
   })
@@ -2369,8 +2376,8 @@ const AgentManagerContent: Component = () => {
                       direction="horizontal"
                       edge="start"
                       size={panelWidth()}
-                      min={minPanelWidth(window.innerWidth)}
-                      max={maxPanelWidth(window.innerWidth)}
+                      min={place.min()} // kua_change
+                      max={place.max()} // kua_change
                       onResize={resizeSide}
                     />
                   </Show>
