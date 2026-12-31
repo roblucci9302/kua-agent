@@ -1,9 +1,9 @@
-// Faux `gh` du banc d'écran (quotidien-10.mjs) : une seule demande de fusion, lue dans « demande.json » du dossier donné.
+// Faux `gh` du banc d'écran (quotidien-10.mjs, quotidien-11.mjs) : une seule demande de fusion, lue dans « demande.json » du dossier donné.
 // Aucun réseau, aucun jeton. Chaque commande reçue est notée dans « journal.jsonl » ; ce qu'il ne connaît pas est refusé.
 // Usage : node faux-gh.mjs --etat <dossier> <arguments de gh>
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const DEMANDE = { numero: 7, titre: "Passe le taux à 2", depot: "banc/projet", url: "https://github.com/banc/projet/pull/7" };
@@ -27,7 +27,31 @@ const vue = (d) => ({
   autoMergeRequest: null,
 });
 
-const brancheCourante = () => execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim();
+const lireGit = (...suite) => execFileSync("git", suite, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+const brancheCourante = () => lireGit("rev-parse", "--abbrev-ref", "HEAD");
+
+function ecrireDemande(valeur) {
+  const fichier = join(dossier, "demande.json");
+  writeFileSync(`${fichier}.neuf`, JSON.stringify(valeur));
+  renameSync(`${fichier}.neuf`, fichier);
+}
+
+function creer(options) {
+  if (demande()) return echec("faux gh : une demande existe déjà pour ce projet");
+  const rang = options.indexOf("--base");
+  const nom = rang >= 0 ? options[rang + 1] : "";
+  let base;
+  try {
+    base = lireGit("rev-parse", "--verify", `refs/remotes/origin/${nom}`);
+  } catch {
+    return echec("faux gh : base absente ou inconnue du dépôt distant");
+  }
+  // « creation-perdue » (témoin) : la commande est acceptée et rien n'est enregistré.
+  if (!existsSync(join(dossier, "creation-perdue"))) {
+    ecrireDemande({ etat: "OPEN", branche: brancheCourante(), tete: lireGit("rev-parse", "HEAD"), base });
+  }
+  return rendre(DEMANDE.url);
+}
 
 function voir(nom) {
   const d = demande();
@@ -43,9 +67,7 @@ function fusionner([url, ...options]) {
   if (!d || url !== DEMANDE.url || tete !== d.tete || d.etat !== "OPEN") return echec("faux gh : cette fusion ne peut pas se faire");
   // `garder` (témoin) : la commande est acceptée et rien ne change.
   if (d.garder) return {};
-  const fichier = join(dossier, "demande.json");
-  writeFileSync(`${fichier}.neuf`, JSON.stringify({ ...d, etat: "MERGED" }));
-  renameSync(`${fichier}.neuf`, fichier);
+  ecrireDemande({ ...d, etat: "MERGED" });
   return {};
 }
 
@@ -68,6 +90,7 @@ function repondre([groupe, action, ...suite]) {
       rebaseMergeAllowed: true, viewerPermission: "ADMIN" });
   }
   if (groupe !== "pr") return REFUS;
+  if (action === "create") return creer(suite);
   if (action === "view") return voir(suite[0]);
   if (action === "list") return rendre(demande()?.etat === "OPEN" ? [vue(demande())] : []);
   if (action === "checks") return rendre([]);

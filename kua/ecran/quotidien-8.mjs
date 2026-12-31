@@ -326,5 +326,5 @@ export function installerQuotidien8(banc) {
       };
     }
   }
-  return { copieEnregistree, montrerArret };
+  return { copieEnregistree, montrerArret, gestes };
 }

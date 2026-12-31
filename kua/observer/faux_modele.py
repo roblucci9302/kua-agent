@@ -100,6 +100,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import socketserver
 import sys
 import threading
@@ -398,6 +399,39 @@ def _decider_mise_a_jour(corps):
     if fait == 1 and not temoin:
         return _ecrire_taux(CONFLIT_RESOLU, "git add taux.py && git commit -q --no-edit", outils)
     return _texte_simple("CONFLIT-FIN-BANC J'ai traité la mise à jour.")
+
+
+# « Créer une demande de fusion » : le début de la consigne de packages/kilo-vscode/src/kua/demande-fusion.ts.
+CONSIGNE_DEMANDE = "Create a pull request for the current branch in worktree"
+
+
+def _decider_demande(corps):
+    """La branche poussée, puis « gh pr create » : deux commandes, deux accords. None quand la demande en cours n'est pas
+    celle-là."""
+    fait = 0
+    for message in reversed([m for m in corps.get("messages") or [] if isinstance(m, dict)]):
+        if message.get("role") == "tool":
+            fait += 1
+        if message.get("role") != "user":
+            continue
+        consigne = _texte(message)
+        if CONSIGNE_DEMANDE in consigne:
+            break
+        if MOT_SCENARIO in consigne:
+            return None
+    else:
+        return None
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Demande de fusion")
+    if not fait:
+        return _outil("bash", {"command": "git push -q -u origin HEAD", "description": "Pousse la branche"}, outils)
+    if fait == 1:
+        base = re.search(r'base branch "([^"]+)"', consigne)
+        commande = ("corps=$(mktemp) && printf 'Passe le taux à 2.\\n' > \"$corps\" && gh pr create --base %s "
+                    "--title 'Passe le taux à 2' --body-file \"$corps\"" % shlex.quote(base.group(1) if base else ""))
+        return _outil("bash", {"command": commande, "description": "Crée la demande de fusion"}, outils)
+    return _texte_simple("DEMANDE-FIN-BANC La demande de fusion est créée.")
 
 
 def _decider_conversation(corps, dossier, question):
@@ -998,6 +1032,9 @@ def decider(corps, dossier, temoin_panne=None, port=None):
         suite = question.split(MOT_DIAGRAMME, 1)[1]
         texte = next((t for s, t in textes.items() if suite.startswith(s)), TEXTE_DIAGRAMME)
         return _texte_simple(texte if _outils_proposes(corps) else "Titre du banc")
+    demande = _decider_demande(corps)
+    if demande is not None:
+        return demande
     mise_a_jour = _decider_mise_a_jour(corps)
     if mise_a_jour is not None:
         return mise_a_jour

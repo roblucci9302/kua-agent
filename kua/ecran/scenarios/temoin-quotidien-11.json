@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin : GitHub accepte la création et n’enregistre rien",
+  "etapes": [
+    {
+      "nom": "Je crée ma demande, perdue chez GitHub",
+      "attendu": "La ligne sur la demande montrée est en écart",
+      "mode": "agent-creer-demande-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
