@@ -47,7 +47,7 @@ import { partieAffichee } from "../../kua/resume" // kua_change
 import { PlanAffiche } from "../../kua/plan" // kua_change
 
 /** Extract plan path from a completed plan_exit tool part. */
-function planExitInfo(part: SDKPart): { plan: string } | undefined {
+function planExitInfo(part: SDKPart): { plan: string; fichier: string } | undefined { // kua_change
   if (part.type !== "tool") return undefined
   const tp = part as unknown as ToolPart
   if (tp.tool !== "plan_exit") return undefined
@@ -55,7 +55,7 @@ function planExitInfo(part: SDKPart): { plan: string } | undefined {
   const meta = (tp.state as { metadata?: Record<string, unknown> }).metadata ?? {}
   const plan = typeof meta.plan === "string" ? meta.plan : undefined
   if (!plan) return undefined
-  return { plan }
+  return { plan, fichier: typeof meta.fichier === "string" ? meta.fichier : plan } // kua_change: chemin entier
 }
 
 function PlanExitCard(props: { part: ToolPart; sessionID: string }) {
@@ -87,7 +87,7 @@ function PlanExitCard(props: { part: ToolPart; sessionID: string }) {
           {display()}
         </a>
         {/* kua_change: le plan lui-même, sous son lien (kua/plan.tsx) */}
-        <PlanAffiche chemin={info()?.plan ?? ""} sessionID={props.sessionID} ouvrir={open} />
+        <PlanAffiche chemin={info()?.fichier ?? ""} sessionID={props.sessionID} />
       </div>
     </Show>
   )

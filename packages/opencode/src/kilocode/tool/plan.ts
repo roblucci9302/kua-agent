@@ -51,7 +51,7 @@ export const PlanExitTool = Tool.define(
           return {
             title: "Planning complete",
             output: `Plan is ready at ${plan}. Ending planning turn.`,
-            metadata: { plan },
+            metadata: { plan, fichier: file }, // kua_change: chemin entier, pour la carte (projet ouvert plus bas que le dépôt)
           }
         }).pipe(Effect.orDie),
     }

@@ -10,7 +10,7 @@ import { texteKua } from "./textes"
 /** La hauteur, en pixels, au-delà de laquelle le plan est replié. */
 const HAUTEUR_REPLIEE = 260
 
-export function PlanAffiche(props: { chemin: string; sessionID: string; ouvrir: (event: MouseEvent) => void }) {
+export function PlanAffiche(props: { chemin: string; sessionID: string }) {
   const vscode = useVSCode()
   const language = useLanguage()
   // undefined : pas encore de réponse ; null : le plan ne peut pas être montré.
@@ -26,7 +26,9 @@ export function PlanAffiche(props: { chemin: string; sessionID: string; ouvrir: 
       setTexte(message.texte)
     }),
   )
-  createEffect(() => vscode.postMessage({ type: "kuaPlanSuivre", chemin: props.chemin, sessionID: props.sessionID }))
+  const demander = (type: "kuaPlanSuivre" | "kuaPlanModifier") =>
+    vscode.postMessage({ type, chemin: props.chemin, sessionID: props.sessionID })
+  createEffect(() => demander("kuaPlanSuivre"))
 
   // Le Markdown se dessine après coup et le panneau change de largeur : on mesure à chaque changement de taille.
   const mesurer = (corps: HTMLDivElement) => {
@@ -57,7 +59,7 @@ export function PlanAffiche(props: { chemin: string; sessionID: string; ouvrir: 
               {dire(tout() ? "replier" : "tout")}
             </button>
           </Show>
-          <button type="button" data-kua="plan-modifier" onClick={(event) => props.ouvrir(event)}>
+          <button type="button" data-kua="plan-modifier" onClick={() => demander("kuaPlanModifier")}>
             {dire("modifier")}
           </button>
         </div>

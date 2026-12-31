@@ -2293,9 +2293,11 @@ ditto -x -k Kua-darwin-x64.zip . && codesign --verify --deep Kua.app
 ## Le plan dans la conversation
 
 - Sous le lien de fin de plan, le plan entier, replié s'il est long, tenu à jour à chaque enregistrement, avec
-  « Modifier » : `webview-ui/src/kua/plan.tsx`, `src/kua/plan-affiche.ts` (ne lit qu'un `.md` de 256 Ko au plus, dans le
-  dossier de la conversation, de son projet ou des plans de Kua, liens résolus), et enregistre le plan avant ma réponse. Un plan modifié pendant que la question attend part avec la
-  réponse : `packages/opencode/src/kua/plan-modifie.ts`. Écarts `kua_change` : `kilocode/plan-followup.ts`,
+  « Modifier », qui l'ouvre dans l'éditeur : `webview-ui/src/kua/plan.tsx`, `src/kua/plan-affiche.ts` (ne lit et n'ouvre
+  qu'un `.md` de 256 Ko au plus, liens résolus, dans le dossier de la conversation, de son projet, ou dans les dossiers de
+  plans de Kua et du dépôt). Le plan ouvert par « Modifier » est enregistré avant la réponse. Un plan changé pendant que la
+  question attend part avec elle : `packages/opencode/src/kua/plan-modifie.ts`. Écarts `kua_change` :
+  `kilocode/plan-followup.ts`, `kilocode/tool/plan.ts` (chemin entier, pour un projet ouvert dans un sous-dossier),
   `KiloProvider.ts`, `AssistantMessage.tsx`, `types/messages/`, `styles/plan-exit.css`.
   Essais : `test/kua/plan-modifie.test.ts`, `tests/unit/kua/plan.test.ts`.
 

@@ -6,14 +6,15 @@ import fs from "fs/promises"
 /** Au-delà, le texte n'est pas recopié dans le message : l'IA relit le fichier. */
 const PLAN_MAX_OCTETS = 256 * 1024
 
-/** Le texte du plan, ou undefined s'il ne peut pas être lu : effacé, illisible, pas un fichier ou trop gros. */
-async function lire(fichier: string) {
+/** `texte` : absent si le plan est effacé, illisible, pas un fichier ou trop gros ; `marque` dit alors s'il a changé. */
+async function lire(fichier: string): Promise<{ texte?: string; marque: string }> {
   try {
     const etat = await fs.stat(fichier)
-    if (!etat.isFile() || etat.size > PLAN_MAX_OCTETS) return undefined
-    return await fs.readFile(fichier, "utf8")
+    const marque = `${etat.size} ${etat.mtimeMs}`
+    if (!etat.isFile() || etat.size > PLAN_MAX_OCTETS) return { marque }
+    return { texte: await fs.readFile(fichier, "utf8"), marque }
   } catch {
-    return undefined // La cause ne change rien à la suite : l'IA est prévenue par `illisible`.
+    return { marque: "illisible" } // La cause ne change rien à la suite : l'IA est prévenue par `illisible`.
   }
 }
 
@@ -21,10 +22,14 @@ const illisible = (nom: string) =>
   `The plan file (${nom}) can no longer be read (deleted, unreadable or larger than 256 KB). ` +
   "Read the file again before you act, and tell the user if you cannot."
 
+/** Le plan est une donnée : il ne peut ni fermer son cadre ni en ouvrir un autre. */
+const enfermer = (texte: string) => texte.replace(/<(?=\s*\/?\s*updated_plan)/gi, "&lt;")
+
+// Qui a changé le fichier n'est pas connu : l'utilisateur, le plus souvent, mais aussi un autre programme.
 const modifie = (nom: string, texte: string) =>
-  `The user edited the plan file (${nom}) after you presented it. The current version, in full, is between the ` +
+  `The plan file (${nom}) changed after you presented it. The current version, in full, is between the ` +
   "updated_plan tags below. It replaces every earlier version of the plan, including any summary or todo list derived " +
-  `from it.\n\n<updated_plan>\n${texte}\n</updated_plan>`
+  `from it.\n\n<updated_plan>\n${enfermer(texte)}\n</updated_plan>`
 
 /**
  * Lit le plan maintenant et rend de quoi le relire plus tard : la phrase à joindre au message, ou undefined s'il n'a pas
@@ -35,9 +40,9 @@ export async function suivrePlan(fichier: string | undefined, nom: (fichier: str
   const avant = await lire(fichier)
   return async () => {
     const apres = await lire(fichier)
-    if (apres === undefined) return illisible(nom(fichier))
-    if (apres === avant) return undefined
-    return modifie(nom(fichier), apres)
+    if (apres.texte === undefined) return apres.marque === avant.marque ? undefined : illisible(nom(fichier))
+    if (apres.texte === avant.texte) return undefined
+    return modifie(nom(fichier), apres.texte)
   }
 }
 
