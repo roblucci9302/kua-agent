@@ -82,8 +82,21 @@ export function avancerLaBase(espace) {
   git(espace.dossier, "push", "-q", "origin", "main");
 }
 
+// Une commande git peut demander plusieurs accords de suite ; au-delà, c'est une boucle, et le fait n'arrivera pas.
+const CARTES_MAX = 5;
+
+/** J'accorde chaque carte qui paraît, jusqu'au fait attendu. Faux si le fait n'arrive pas. */
+export async function accorderJusque({ attendreValeur, arrive, carte, accorder }) {
+  for (let vues = 0; vues <= CARTES_MAX; vues++) {
+    const vu = await attendreValeur(async () => ((await arrive()) ? { fait: true } : await carte().then((lue) => (lue ? { lue } : null))), DELAI_REPONSE_MS);
+    if (!vu || vu.fait) return !!vu;
+    await accorder(vu.lue);
+  }
+  return false;
+}
+
 export function installerQuotidien8(banc) {
-  const { ligne, attendreCondition, attendreValeur, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_COMPOSEUR } = banc;
+  const { ligne, attendreCondition, attendreValeur, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_COMPOSEUR, SELECTEUR_CARTE } = banc;
   const rouges = new Set();
   const jugees = new Set();
   const juge = (resultats) => (nom, attendu, obtenu, ok) => {
@@ -202,13 +215,38 @@ export function installerQuotidien8(banc) {
   // --- Une copie de travail en retard sur sa branche de départ, en conflit --------------------------------------------
   const METTRE_A_JOUR = `[...d.querySelectorAll('.am-ctx-menu [role="menuitem"]')].find((e) => e.textContent.includes('Mettre à jour depuis la base'))`;
 
-  // Une copie de travail créée à la souris, dont l'agent a enregistré le changement. Le Gestionnaire est ouvert.
-  async function copieEnregistree(contexte, juger, mot) {
-    const { etat, espace } = contexte;
+  // Les gestes communs dans le panneau du Gestionnaire.
+  function gestes(etat) {
     const [wb, panneau] = [etat.client, etat.clientAgent];
     const present = (trouver) => attendreCondition(panneau, `!!(() => { const d = ${DOC_AGENT}; return d && (${trouver}); })()`, DELAI_FAIT_MS);
     const clic = async (nom, trouver) => exiger(await present(trouver) && await banc.cliquerDansLePanneau(wb, panneau, trouver), `clic sur ${nom}`);
 
+    // Dans Kua, git n'écrit dans un dépôt et ne joint un serveur qu'avec mon accord, même quand les commandes sont permises.
+    const CARTE = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_CARTE)})`;
+    const lireCarte = () => panneau.evaluer(`${CARTE}?.textContent ?? null`);
+    const BOUTON = `[...(d.querySelector(${JSON.stringify(SELECTEUR_CARTE)})?.querySelector('[data-slot="permission-actions"]')?.children ?? [])].find((b) => b.textContent.trim() === 'Autoriser une fois')`;
+    const jusqua = (arrive) => accorderJusque({ attendreValeur, arrive, carte: lireCarte, accorder: async (lue) => {
+      console.log(`accord demandé à l'agent : ${lue.replace(/\s+/g, " ").slice(0, 240)}`);
+      await clic("« Autoriser une fois »", BOUTON);
+      exiger(await attendreCondition(panneau, `(${CARTE}?.textContent ?? null) !== ${JSON.stringify(lue)}`, DELAI_FAIT_MS), "la carte d'accord reste après mon clic");
+    } });
+    return { wb, panneau, present, clic, jusqua };
+  }
+
+  // Arrêté en route, le parcours montre ce qui était à l'écran.
+  const montrerArret = (jouer) => async (workbench, contexte) => {
+    try {
+      return await jouer(workbench, contexte);
+    } catch (erreur) {
+      if (contexte.etat.clientAgent) await banc.releverTextes(contexte.etat.clientAgent, "à l'arrêt", SELECTEUR_FIL).catch(() => {});
+      await banc.imageDe(contexte.etat, contexte.options, "arret")?.catch(() => {});
+      throw erreur;
+    }
+  };
+
+  // Une copie de travail créée à la souris, dont l'agent a enregistré le changement. Le Gestionnaire est ouvert.
+  async function copieEnregistree({ etat, espace }, juger, mot) {
+    const { wb, panneau, clic, jusqua } = gestes(etat);
     // Cmd+N : « nouveau worktree » quand le Gestionnaire est le panneau actif (package.json).
     const touche = { key: "n", code: "KeyN", windowsVirtualKeyCode: 78, modifiers: 4 };
     for (const type of ["rawKeyDown", "keyUp"]) await wb.envoyer("Input.dispatchKeyEvent", { type, ...touche });
@@ -218,7 +256,8 @@ export function installerQuotidien8(banc) {
 
     const copies = () => Object.values(banc.etatDuGestionnaire(espace).worktrees ?? {}).map(({ path }) => resolve(espace.dossier, path));
     const enregistree = (d) => lire(join(d, CONFLIT.nom)) === CONFLIT.copie && !git(d, "status", "--porcelain", "--", CONFLIT.nom);
-    const copie = await attendreValeur(() => copies().find(enregistree), DELAI_REPONSE_MS);
+    await jusqua(() => copies().some(enregistree));
+    const copie = copies().find(enregistree);
     exiger(copie && await filDit(panneau, "CONFLIT-COPIE-BANC"), "la copie de travail n'a pas enregistré son changement");
     juger("la copie de travail porte mon changement, enregistré", JSON.stringify(CONFLIT.copie), JSON.stringify(lire(join(copie, CONFLIT.nom))), true);
     return copie;
@@ -230,9 +269,8 @@ export function installerQuotidien8(banc) {
     if (!pret) return resultats;
     resultats.push(await banc.ouvrirGestionnaire(contexte));
     if (!resultats.every(Boolean)) return resultats;
-    const [wb, panneau] = [etat.client, etat.clientAgent];
-    const present = (trouver) => attendreCondition(panneau, `!!(() => { const d = ${DOC_AGENT}; return d && (${trouver}); })()`, DELAI_FAIT_MS);
-    const clic = async (nom, trouver) => exiger(await present(trouver) && await banc.cliquerDansLePanneau(wb, panneau, trouver), `clic sur ${nom}`);
+    const { panneau, present, clic, jusqua } = gestes(etat);
+    const filPorte = (marque) => () => panneau.evaluer(`!!${FIL}?.textContent.includes(${JSON.stringify(marque)})`);
 
     // Témoin : le faux modèle tentera la fusion sans rien résoudre.
     const copie = await copieEnregistree(contexte, juger, modeAgent.temoin ? "conflit-temoin" : "conflit");
@@ -252,9 +290,9 @@ export function installerQuotidien8(banc) {
     juger("la consigne de mise à jour arrive au faux modèle", "reçue", demande ? "reçue" : "jamais reçue", !!demande);
     if (!demande) return resultats;
     // Vu en témoin aussi : sans ce conflit, un fichier sans les deux changements ne prouverait rien.
-    const signale = !!await attendreValeur(() => recues().some((r) => textesRecus(r, "tool").includes("CONFLICT")), DELAI_REPONSE_MS);
+    const signale = await jusqua(() => recues().some((r) => textesRecus(r, "tool").includes("CONFLICT")));
     juger("git signale le conflit à l'agent", "CONFLICT", signale ? "CONFLICT" : "aucun", signale);
-    const fini = await filDit(panneau, "CONFLIT-FIN-BANC");
+    const fini = await jusqua(filPorte("CONFLIT-FIN-BANC")) && !!await banc.auRepos(panneau);
     juger("la réponse finale paraît dans le fil", "« CONFLIT-FIN-BANC »", fini ? "« CONFLIT-FIN-BANC »" : "absente", fini);
     const obtenu = etatDuConflit(lire(join(copie, CONFLIT.nom)), git(copie, "status", "--porcelain"));
     juger(LIGNES_TEMOIN["agent-conflit"][0], CONFLIT_RESOLU, obtenu, obtenu === CONFLIT_RESOLU);
@@ -268,7 +306,7 @@ export function installerQuotidien8(banc) {
     const modes = {
       "agent-corriger-relecture": { mesure: mesurerCorriger, preparer: poserRelecture },
       "agent-plan-question": { mesure: mesurerPlanQuestion, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant }) },
-      "agent-conflit": { mesure: mesurerConflit, preparer: poserConflit },
+      "agent-conflit": { mesure: montrerArret(mesurerConflit), preparer: poserConflit },
     };
     for (const [nom, { mesure, preparer }] of Object.entries(modes)) {
       const mode = temoin ? `${nom}-temoin` : nom;
@@ -288,5 +326,5 @@ export function installerQuotidien8(banc) {
       };
     }
   }
-  return { copieEnregistree };
+  return { copieEnregistree, montrerArret };
 }

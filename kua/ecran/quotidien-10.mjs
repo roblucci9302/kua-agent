@@ -214,7 +214,7 @@ export function installerQuotidien10(banc) {
   for (const temoin of [false, true]) {
     const modes = {
       "agent-reprise-raccourcis-extensions": mesurerReprise,
-      "agent-demande-de-fusion": mesurerFusion,
+      "agent-demande-de-fusion": banc.copies?.montrerArret(mesurerFusion) ?? mesurerFusion,
     };
     for (const [nom, mesure] of Object.entries(modes)) {
       const mode = temoin ? `${nom}-temoin` : nom;

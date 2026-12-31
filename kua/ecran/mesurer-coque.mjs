@@ -5448,7 +5448,7 @@ installerQuotidien7({
 
 // --- Gestes quotidiens, huitième série (quotidien-8.mjs) -------------------------------------------------------------
 const copiesDeTravail = installerQuotidien8({
-  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_COMPOSEUR,
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_COMPOSEUR, SELECTEUR_CARTE,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, toucher, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
   ouvrirGestionnaire, cliquerDansLePanneau, etatDuGestionnaire,
 });
