@@ -40,6 +40,9 @@ jobs:
         kua textes restants : titre de la vue des modifications >=1
         kua textes restants : mémoire du projet >=1
         kua mentions >=2
+        kua noms des gestes : la table suit le moteur >=3
+        kua noms des gestes : à l'écran >=3
+        kua noms des gestes : textes restés en anglais >=4
         kua textes restants : lignes repliées d'une différence >=4
         kua textes restants : réponse coupée >=3
         kua textes manifeste livré >=8
