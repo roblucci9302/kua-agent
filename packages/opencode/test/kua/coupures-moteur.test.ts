@@ -3,9 +3,13 @@
 // Coutures : le vrai moteur (`src/index.ts`), un processus à part, face à un faux modèle de cette machine ; il est observé
 // par `temoin-coupures.ts`. Puis la liste de ses programmes (`script/build.ts`), et les listes de l'extension et du banc.
 import { afterAll, describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
+import { RipgrepBinary } from "@opencode-ai/core/ripgrep/binary"
+import { Effect } from "effect"
 import { appliquerCoupures } from "../../../kilo-vscode/src/kua/coupures"
 import { dossierJetable, ecrire, servirPiege } from "./moteur-kua"
 import type { Fait } from "./temoin-coupures"
@@ -162,6 +166,48 @@ describe("kua coupures du moteur", () => {
     },
     DELAI,
   )
+
+  test.each([["upgrade"], ["upgrade", "7.0.0", "--method", "npm"], ["github", "install"], ["cloud", "start", "Bonjour"]])(
+    "une commande qui n'existe que chez l'amont le dit et ne joint rien : %s %s",
+    async (...args) => {
+      const lance = await lancerALaMain(args)
+      expect({ code: lance.code, dit: lance.erreurs.includes(`"${args[0]}" is not part of Kua`) }, lance.erreurs.slice(-3000)).toEqual({ code: 1, dit: true })
+      expect(lance.joints).toEqual([])
+    },
+    DELAI,
+  )
+
+  test.each([["models", "--refresh"], ["auth", "login", "--provider", "inconnu-de-tous"]])(
+    "la liste des modèles est celle livrée avec Kua, jamais rechargée en ligne : %s %s",
+    async (...args) => {
+      const lance = await lancerALaMain(args)
+      expect(lance.variables, lance.erreurs.slice(-3000)).toMatchObject(COUPURES)
+      expect(sorties(lance)).toEqual([])
+    },
+    DELAI,
+  )
+
+  test("l'outil de recherche livré à côté du moteur sert, sans téléchargement, quand la machine n'en a pas", async () => {
+    const dossier = mkdtempSync(path.join(tmpdir(), "kua-rg-"))
+    const avant = { chemin: process.env.PATH, programme: process.execPath }
+    try {
+      const livre = path.join(dossier, "rg")
+      writeFileSync(livre, "#!/bin/sh\n")
+      chmodSync(livre, 0o755)
+      process.env.PATH = path.join(dossier, "vide")
+      Object.defineProperty(process, "execPath", { value: path.join(dossier, "kua"), configurable: true, writable: true })
+      const trouve = await Effect.runPromise(
+        RipgrepBinary.Service.use((service) => service.filepath).pipe(
+          Effect.provide(AppNodeBuilder.build(RipgrepBinary.node)),
+        ),
+      )
+      expect(trouve).toBe(livre)
+    } finally {
+      process.env.PATH = avant.chemin
+      Object.defineProperty(process, "execPath", { value: avant.programme, configurable: true, writable: true })
+      rmSync(dossier, { recursive: true, force: true })
+    }
+  })
 
   test("chaque programme construit du moteur les charge avant tout autre module", () => {
     const construction = lire("script/build.ts")

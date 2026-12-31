@@ -356,7 +356,7 @@ jobs:
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
-        kua coupures du moteur >=5
+        kua coupures du moteur >=12
         kua connexion moteur >=7
         kua connexion isolement >=1
         kua surveillance d'une commande >=3
