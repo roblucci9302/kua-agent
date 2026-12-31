@@ -1300,5 +1300,45 @@ class TestScenarioCompletion(unittest.TestCase):
         self.assertNotIn("completion", r)
 
 
+class TestScenariosQuotidienDouze(unittest.TestCase):
+    def decider(self, texte, outils=("websearch",), resultats=()):
+        messages = [{"role": "user", "content": texte}]
+        messages += [{"role": "tool", "tool_call_id": "x", "content": c} for c in resultats]
+        corps = requete(messages, outils=False)
+        corps["tools"] = [{"type": "function", "function": {"name": n}} for n in outils]
+        return faux_modele.decider(corps, DOSSIER)
+
+    def test_recherche_un_appel_banal_puis_la_reponse(self):
+        texte = "kua-scenario:conv-recherche RECHERCHE-DEMANDE"
+        appel = self.decider(texte)
+        self.assertEqual((appel["nom"], appel["arguments"]), ("websearch", {"query": faux_modele.QUESTION_RECHERCHE}))
+        self.assertIn("RECHERCHE-FIN-BANC", self.decider(texte, resultats=("rendu",))["texte"])
+
+    def test_recherche_sans_l_outil_le_dit(self):
+        r = self.decider("kua-scenario:conv-recherche", outils=("read",))
+        self.assertEqual((r["type"], r["absent"]), ("texte", ["websearch"]))
+
+    def test_pages_a_designer_servies_en_html_et_journalisees(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            journal = os.path.join(dossier, "journal.jsonl")
+            serveur = faux_modele.creer_serveur(0, DOSSIER, journal)
+            fil = threading.Thread(target=serveur.serve_forever, daemon=True)
+            fil.start()
+            try:
+                for chemin, repere in (("/page-element-du-banc", 'id="kua-bouton-banc"'), ("/page-element-du-banc-temoin", 'id="kua-texte-banc"')):
+                    connexion = http.client.HTTPConnection("127.0.0.1", serveur.server_address[1], timeout=10)
+                    connexion.request("GET", chemin)
+                    reponse = connexion.getresponse()
+                    self.assertEqual((reponse.status, reponse.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
+                    self.assertIn(repere, reponse.read().decode())
+                    connexion.close()
+            finally:
+                serveur.shutdown()
+                serveur.server_close()
+                fil.join()
+            with open(journal, encoding="utf-8") as f:
+                self.assertEqual([json.loads(l)["page"] for l in f], ["/page-element-du-banc", "/page-element-du-banc-temoin"])
+
+
 if __name__ == "__main__":
     unittest.main()

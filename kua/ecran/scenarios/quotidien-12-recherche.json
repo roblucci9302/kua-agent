@@ -1,0 +1,18 @@
+{
+  "titre": "L’agent cherche sur le web",
+  "etapes": [
+    {
+      "nom": "Je fais chercher sur le web",
+      "attendu": "Kua montre sa recherche, les résultats arrivent à l’agent et la réponse paraît",
+      "mode": "agent-recherche-web",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
