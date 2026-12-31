@@ -18,6 +18,11 @@ afterEach(async () => {
   await resetDatabase()
 })
 
+// Dans douze heures environ : le moteur rejette une tâche dont le premier départ est à plus de sept jours, donc une date fixe
+// ne vaudrait que quelques jours par an.
+const HORAIRE = `0 ${(new Date().getHours() + 12) % 24} * * *`
+const TACHE = "Relis les essais, corrige ceux qui échouent, puis écris un compte rendu détaillé de tout ce qui a changé. FIN-DU-TEXTE"
+
 /** Un outil appelé par l'agent, et les demandes d'accord qu'il a posées. */
 async function appeler(
   directory: string,
@@ -25,6 +30,7 @@ async function appeler(
   repondre: Effect.Effect<void>,
 ) {
   const demandes: { permission: string; patterns: readonly string[] }[] = []
+  const cartes: { always: readonly string[]; description: unknown }[] = []
   const ctx: Tool.Context = {
     sessionID: SessionID.make("ses_test"),
     messageID: MessageID.make("msg_test"),
@@ -33,10 +39,13 @@ async function appeler(
     abort: AbortSignal.any([]),
     messages: [],
     metadata: () => Effect.void,
-    ask: ({ permission, patterns }) =>
-      Effect.sync(() => demandes.push({ permission, patterns })).pipe(Effect.andThen(repondre)),
+    ask: ({ permission, patterns, always, metadata }) =>
+      Effect.sync(() => {
+        demandes.push({ permission, patterns })
+        cartes.push({ always, description: metadata?.description })
+      }).pipe(Effect.andThen(repondre)),
   }
-  return { issue: await provideTestInstance({ directory, fn: () => lancer(ctx) }), demandes }
+  return { issue: await provideTestInstance({ directory, fn: () => lancer(ctx) }), demandes, cartes }
 }
 
 const chercher = (directory: string, repondre: Effect.Effect<void>) =>
@@ -54,7 +63,7 @@ const programmer = (directory: string, quand: { cron: string } | { delay: string
     directory,
     async (ctx) => {
       const tool = await AppRuntime.runPromise(CronCreateTool.pipe(Effect.flatMap((info) => info.init())))
-      return AppRuntime.runPromiseExit(tool.execute({ prompt: "Relis les essais", ...quand }, ctx))
+      return AppRuntime.runPromiseExit(tool.execute({ prompt: TACHE, ...quand }, ctx))
     },
     repondre,
   )
@@ -102,16 +111,23 @@ describe("kua recherche de l'agent dans les conversations", () => {
 })
 
 describe("kua tâche répétée de l'agent", () => {
-  test("elle demande l'accord avant d'être programmée, en disant quand et quoi", async () => {
+  test("elle demande l'accord avant d'être programmée, en disant quand", async () => {
     await using dossier = await tmpdir({ git: true })
-    const { demandes } = await programmer(dossier.path, { cron: "0 9 1 1 *" }, Effect.void)
-    expect(demandes).toEqual([{ permission: "cron_create", patterns: ["0 9 1 1 *"] }])
-    expect(await vider(dossier.path)).toEqual(["0 9 1 1 *"])
+    const { demandes } = await programmer(dossier.path, { cron: HORAIRE }, Effect.void)
+    expect(demandes).toEqual([{ permission: "cron_create", patterns: [HORAIRE] }])
+    expect(await vider(dossier.path)).toEqual([HORAIRE])
+  })
+
+  test("la carte montre le texte entier, et n'offre pas « toujours »", async () => {
+    await using dossier = await tmpdir({ git: true })
+    const { cartes } = await programmer(dossier.path, { cron: HORAIRE }, Effect.void)
+    await vider(dossier.path)
+    expect(cartes).toEqual([{ always: [], description: TACHE }])
   })
 
   test("refusée, elle n'est pas programmée", async () => {
     await using dossier = await tmpdir({ git: true })
-    const { issue } = await programmer(dossier.path, { cron: "0 9 1 1 *" }, Effect.die(new PermissionV1.RejectedError()))
+    const { issue } = await programmer(dossier.path, { cron: HORAIRE }, Effect.die(new PermissionV1.RejectedError()))
     expect(Exit.isFailure(issue)).toBe(true)
     expect(await vider(dossier.path)).toEqual([])
   })
@@ -131,6 +147,6 @@ describe("kua tâche répétée de l'agent", () => {
       fn: async () => (await AppRuntime.runPromise(Agent.Service.use((agents) => agents.get("code"))))?.permission,
     })
     if (!regles) throw new Error("agent « code » absent")
-    expect(Permission.evaluate("cron_create", "0 9 1 1 *", regles).action).toBe("ask")
+    expect(Permission.evaluate("cron_create", HORAIRE, regles).action).toBe("ask")
   })
 })
