@@ -64,6 +64,7 @@ Septième série (kua/ecran/quotidien-7.mjs) : « conv-commentaire-avant » (lit
 Huitième série (kua/ecran/quotidien-8.mjs) : « conv-corriger » (`git diff`, une question à choix, la correction si elle
 est choisie), « conv-plan-choix » (une question à choix, puis le plan écrit avec la réponse reçue), « conv-conflit » (un
 changement enregistré dans une copie de travail) et la mise à jour de cette copie, reconnue sans mot de scénario.
+Douzième série (kua/ecran/quotidien-12.mjs) : « conv-recherche » (`websearch`, puis un texte).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -334,6 +335,8 @@ TEXTES_CONVERSATION = {"attente-deux": "ATTENTE-DEUX-BANC Voici la suite.", "his
                        # Gestes quotidiens, quatrième série (kua/ecran/quotidien-4.mjs).
                        "envoi-deux": "ENVOI-DEUX-BANC Voici la suite.", "personnelles": "PERSONNELLES-BANC Règles reçues."}
 MOT_CHERCHE = "REMISEBANC"
+# La recherche web (kua/ecran/quotidien-12.mjs) : la même question que le banc, rien de personnel.
+QUESTION_RECHERCHE = "Visual Studio Code release notes"
 OUTIL_MCP = "banc_code_secret"  # serveur « banc », outil « code_secret »
 COMMANDE_DEBUG = "sh verifie-banc.sh"
 # Sixième série (kua/ecran/quotidien-6.mjs) : mêmes textes que le banc.
@@ -463,6 +466,10 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("grep", {"pattern": MOT_CHERCHE}, outils)
         return _texte_simple("CHERCHE-BANC J'ai cherché.")
+    if nom == "recherche":
+        if not fait:
+            return _outil("websearch", {"query": QUESTION_RECHERCHE}, outils)
+        return _texte_simple("RECHERCHE-FIN-BANC J'ai cherché sur le web.")
     if nom == "mcp":
         if not fait:
             return _outil(OUTIL_MCP, {"mot": "MOT-BANC"}, outils)
