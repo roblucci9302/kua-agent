@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin : la règle vise un autre genre de fichier, le parcours doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "Rien n’est lancé",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "L’agent lit un fichier que la règle ne vise pas",
+      "attendu": "La règle n’arrive pas : ligne rouge voulue",
+      "mode": "agent-regles-motif-temoin",
+      "langue": "fr"
+    }
+  ]
+}

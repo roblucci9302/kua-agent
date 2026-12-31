@@ -1,4 +1,4 @@
-// Gestes de conversation (agent-question, agent-attente, agent-regles, agent-mode-question, agent-historique) : ce qui se
+// Gestes de conversation (agent-question, agent-attente, agent-regles, agent-regles-motif, agent-mode-question, agent-historique) : ce qui se
 // juge sans Kua. Les modes et leurs témoins, le projet et ses règles, le texte reçu, les textes partagés avec le faux
 // modèle, et les scénarios.
 // Usage : node --test kua/ecran/essais/conversation.test.mjs
@@ -8,13 +8,13 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CHOIX, LIGNES_TEMOIN, poserRegles, REGLE_RACINE, REGLE_SOUS_DOSSIER, textesRecus, TITRES } from "../conversation.mjs";
+import { CHOIX, LIGNES_TEMOIN, poserRegles, poserReglesMotif, REGLES_CURSOR, REGLE_RACINE, REGLE_SOUS_DOSSIER, textesRecus, TITRES } from "../conversation.mjs";
 import * as banc from "../mesurer-coque.mjs";
 
-const NOMS = ["agent-question", "agent-attente", "agent-regles", "agent-mode-question", "agent-historique"];
+const NOMS = ["agent-question", "agent-attente", "agent-regles", "agent-regles-motif", "agent-mode-question", "agent-historique"];
 const ICI = dirname(fileURLToPath(import.meta.url));
 
-test("conversation : cinq modes, leurs cinq témoins et les lignes que chacun doit mettre en écart", () => {
+test("conversation : six modes, leurs six témoins et les lignes que chacun doit mettre en écart", () => {
   assert.deepEqual(Object.keys(LIGNES_TEMOIN), NOMS);
   const source = readFileSync(join(ICI, "..", "conversation.mjs"), "utf8");
   for (const nom of NOMS) {
@@ -42,6 +42,25 @@ for (const temoin of [false, true]) {
   });
 }
 
+for (const temoin of [false, true]) {
+  test(`conversation : quatre règles au format de Cursor, ${temoin ? "le motif du module à côté (témoin)" : "une par façon de s'activer"}`, () => {
+    const espace = banc.preparerEspace(null, null);
+    try {
+      poserReglesMotif(espace, temoin);
+      const lire = (nom) => readFileSync(join(espace.dossier, ".cursor", "rules", `${nom}.mdc`), "utf8");
+      assert.ok(lire("module").startsWith(`---\ndescription: \nglobs: module/**/*.${temoin ? "ts" : "py"}\nalwaysApply: false\n---\n`));
+      assert.ok(lire("module").includes(REGLES_CURSOR.motif));
+      assert.ok(lire("toujours").includes("alwaysApply: true"));
+      assert.ok(lire("composants").includes("globs: **/*.tsx"));
+      assert.ok(lire("migrations").includes(`description: ${REGLES_CURSOR.description}`));
+      assert.ok(existsSync(join(espace.dossier, "module", "donnees.py")));
+      assert.ok(!existsSync(join(espace.dossier, "AGENTS.md")));
+    } finally {
+      rmSync(espace.racine, { recursive: true, force: true });
+    }
+  });
+}
+
 test("conversation : le texte reçu se lit par rôle", () => {
   const requete = { corps: { messages: [{ role: "system", content: "UN" }, { role: "user", content: [{ type: "text", text: "DEUX" }] }, { role: "tool", content: 'x="Par montant"' }] } };
   assert.equal(textesRecus(requete), 'UN\nDEUX\nx="Par montant"');
@@ -56,10 +75,12 @@ test("conversation : le faux modèle porte les mêmes réponses et titres que le
   assert.notEqual(REGLE_RACINE, REGLE_SOUS_DOSSIER);
 });
 
-test("conversation : les scénarios jouent les cinq modes, et le témoin seul", () => {
+test("conversation : les scénarios jouent les six modes, et les témoins seuls", () => {
   const modes = (nom) => JSON.parse(readFileSync(join(ICI, "..", "scenarios", nom), "utf8")).etapes.map((e) => e.mode);
-  // Un scénario porte cinq étapes au plus : le cinquième geste a le sien.
-  assert.deepEqual(modes("conversation.json"), [...NOMS.slice(0, 4), "agent-refus"]);
-  assert.deepEqual(modes("conversation-historique.json"), [NOMS[4], "agent-refus"]);
+  // Un scénario porte cinq étapes au plus : les règles à motif et l'historique ont le leur.
+  assert.deepEqual(modes("conversation.json"), ["agent-question", "agent-attente", "agent-regles", "agent-mode-question", "agent-refus"]);
+  assert.deepEqual(modes("conversation-historique.json"), ["agent-historique", "agent-refus"]);
+  assert.deepEqual(modes("regles-motif.json"), ["agent-regles-motif", "agent-fil", "agent-refus"]);
+  assert.deepEqual(modes("temoin-regles-motif.json"), ["agent-refus", "agent-regles-motif-temoin"]);
   assert.deepEqual(modes("temoin-conversation.json"), ["agent-refus", "agent-question-temoin"]);
 });
