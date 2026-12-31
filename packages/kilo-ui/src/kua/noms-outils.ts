@@ -15,7 +15,7 @@ const TOUCHE =
   /^(?:Enter|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Backspace|Delete|Home|End|PageUp|PageDown|Space)$/
 
 /** Les gestes de chaque outil des carnets ; lire n'en a pas : son nom suffit. */
-const GESTES_CARNET = new Map([
+const GESTES_CARNET = new Map<string, string[]>([
   ["notebook_read", []],
   ["notebook_edit", ["insert", "replace", "delete", "create"]],
   ["notebook_execute", ["execute"]],

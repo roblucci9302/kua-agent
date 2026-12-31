@@ -2034,7 +2034,7 @@ Marqués `kua_change` :
   `opencode/test/kua/carnets.test.ts` et `kilo-vscode/tests/unit/kua/carnets.test.ts`.
   Offerts sans réglage dans un projet qui contient un carnet, ou dans une conversation qui cite Jupyter ou `.ipynb` ; une fois
   offerts, ils le restent dans cette conversation. `experimental.native_notebook_tools: false` les éteint. Exécuter une
-  cellule n'est pas offert.
+  cellule : l'entrée suivante.
   Lire demande `read`, modifier demande `edit`, une seule fois. Une règle écrite pour `notebook_read` ou `notebook_edit`
   s'ajoute : elle peut demander ou refuser, jamais lever celle des fichiers. Refusés avant la carte, avec la raison : un
   carnet hors du projet, ignoré (`.kilocodeignore`, sinon les `.gitignore`), absent, déjà là quand on le crée, ou un fichier
@@ -2057,6 +2057,33 @@ Marqués `kua_change` :
   Limites. Un chemin changé entre la dernière comparaison et l'écriture par l'éditeur n'est pas couvert. La recherche d'un
   carnet s'arrête à 50 000 entrées ou 2 secondes : au-delà, les outils ne viennent que si la conversation cite un carnet. Le
   SDK généré ne connaît ni `target`, ni `save`, ni `keptOutputs`.
+- **Carnets Jupyter, exécuter une cellule** : `notebook_execute`, offert avec les deux autres. La cellule tourne sur la machine
+  de l'utilisateur, hors du bac. Essais : `opencode/test/kua/carnets-executer.test.ts` et
+  `kilo-vscode/tests/unit/kua/carnets-executer.test.ts`.
+  Accord : un vrai clic à chaque exécution ; ni règle « autoriser », ni mode automatique ne le remplacent ;
+  `notebook_execute: "deny"` refuse. Mêmes gardes que lire et modifier, règle `read` comprise ; la garde des secrets lit aussi
+  le texte de la cellule. La carte montre le code entier et son nombre de lignes. Refusé avant elle : pas du code, vide, plus
+  de 100 lignes ou 6 000 signes, signes invisibles, déjà en cours ou en attente, carnet changé, dossier sans la confiance de
+  l'utilisateur, aucun noyau.
+  Une opération neuve, `prepare`, passe avant la carte : elle réveille les extensions de noyaux, fait choisir le noyau s'il y
+  en a plusieurs, et rend le code. `execute` reçoit ce code en retour, dans `approved`. L'éditeur affiche le carnet, relit la
+  révision, le code et l'arrêt, puis envoie la commande sans rien attendre entre les deux. Une opération inconnue n'exécute
+  rien : avant, tout ce qui n'était ni lire, ni modifier exécutait.
+  Issue : réussie, en erreur, ou inconnue (`unknown`, avec la raison) sans verdict du noyau : pas partie après une minute,
+  encore en cours après neuf, carnet refermé, cellule changée. Seul « Arrêter » interrompt, si le carnet est affiché. Le carnet
+  est enregistré s'il était propre.
+  Ajouté : `opencode/src/kua/carnets-executer.ts` et `kilo-vscode/src/kua/carnets-executer.ts`. Modifié, sous `opencode/src/` :
+  `kilocode/tool/notebook-host.ts`, `kilocode/tool/registry.ts`, `kilocode/notebook/protocol.ts` et `service.ts`,
+  `kilocode/sandbox/network.ts` (exception pour ce seul outil, sous le profil de Kua) ; sous `kilo-vscode/` :
+  `src/services/notebook/adapter.ts` (`execute` et `wait` remplacés), `bridge.ts` et `types.ts`. Essais de l'amont adaptés :
+  `opencode/test/kilocode/notebook-tools.test.ts` et `tool-registry-indexing.test.ts` ;
+  `kilo-vscode/tests/unit/notebook-core.test.ts`, où quatre essais de `execute` deviennent deux refus, le reste étant repris
+  dans le nôtre.
+  Limites. L'éditeur désigne la cellule par son rang, relu dans un autre processus : une cellule ajoutée ou retirée au-dessus
+  dans cet instant décale la cible, et l'agent reçoit alors une issue inconnue ou celle de la cellule suivie. L'éditeur ne dit
+  pas si une cellule tourne : Kua le déduit de ce qu'il observe, et une exécution finie sans verdict garde sa cellule refusée
+  jusqu'à une nouvelle exécution à la main ou la réouverture du carnet. Le SDK généré ne connaît ni `prepare`, ni `approved`,
+  ni `unknown`.
 - **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
   `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
   `playwright-core` ne se lit plus à l'activation mais au premier lancement du navigateur intégré.

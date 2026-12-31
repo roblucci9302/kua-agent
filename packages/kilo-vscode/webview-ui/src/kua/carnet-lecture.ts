@@ -1,5 +1,6 @@
 // kua_change: fichier propre à Kua (carnets Jupyter). Ce que la carte d'un carnet, modifié ou exécuté, lit dans la demande du
-// moteur (`opencode/src/kua/carnets-executer.ts` et`opencode/src/kilocode/tool/notebook-host.ts`), et la phrase qui dit le geste. Les textes : `noms-gestes.ts`.
+// moteur (`opencode/src/kilocode/tool/notebook-host.ts` et `opencode/src/kua/carnets-executer.ts`), et la phrase qui dit le
+// geste. Les textes : `noms-gestes.ts`.
 import { displayLines, displayText } from "../components/chat/permission-dock-utils"
 import { resolveTemplate } from "../context/language-utils"
 import type { PermissionRequest } from "../types/messages"
