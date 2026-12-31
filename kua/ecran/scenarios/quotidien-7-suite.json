@@ -1,0 +1,18 @@
+{
+  "titre": "Commenter une ligne des différences",
+  "etapes": [
+    {
+      "nom": "Je commente une ligne et l’envoie",
+      "attendu": "L’agent reçoit le fichier et la ligne, puis corrige",
+      "mode": "agent-commentaire",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

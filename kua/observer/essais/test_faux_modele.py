@@ -665,6 +665,7 @@ class TestScenariosQuotidienSix(unittest.TestCase):
     def test_memoire_retient_le_fait_sans_le_redire(self):
         self.assertEqual(self.decider("memoire-retenir")["arguments"], {"action": "remember", "text": faux_modele.FAIT_MEMOIRE})
         self.assertNotIn("FAIT-BANC", self.decider("memoire-retenir", ["x"])["texte"])
+        self.assertIn("MEMOIRE-LUE-BANC", self.decider("memoire-lire")["texte"])
 
     def test_reveil_programme_dix_secondes_puis_ecrit(self):
         appel = self.decider("reveil")["arguments"]
@@ -690,6 +691,27 @@ class TestScenariosQuotidienSix(unittest.TestCase):
     def test_crochet_lit_puis_repond(self):
         self.assertEqual(self.decider("crochet")["nom"], "read")
         self.assertIn("CROCHET-BANC", self.decider("crochet", ["x"])["texte"])
+
+
+class TestScenariosQuotidienSept(unittest.TestCase):
+    def decider(self, texte, resultats=0):
+        messages = [{"role": "user", "content": texte}] + [{"role": "tool", "tool_call_id": "x", "content": "ok"}] * resultats
+        corps = requete(messages, outils=False)
+        corps["tools"] = [{"type": "function", "function": {"name": n}} for n in ("read", "edit")]
+        return faux_modele.decider(corps, DOSSIER)
+
+    def test_commentaire_modifie_puis_corrige(self):
+        for mot, avant, apres in (("commentaire-avant", faux_modele.TOTAL_AVANT, faux_modele.TOTAL_APRES),
+                                  ("commentaire", faux_modele.TOTAL_APRES, faux_modele.TOTAL_COMMENTE)):
+            texte = "## Review Comments kua-scenario:conv-" + mot + " suite"
+            self.assertEqual(self.decider(texte)["nom"], "read")
+            appel = self.decider(texte, 1)["arguments"]
+            self.assertEqual((appel["oldString"], appel["newString"]), (avant, apres))
+            self.assertEqual(self.decider(texte, 2)["type"], "texte")
+
+    def test_une_conversation_citee_ne_prend_pas_la_place_de_ma_demande(self):
+        r = self.decider("## User\nkua-scenario:conv-histoire-un HIST-UN\nkua-scenario:conv-mentions Reprends")
+        self.assertIn("MENTIONS-BANC", r["texte"])
 
 
 class TestScenarioCoupure(unittest.TestCase):
