@@ -91,7 +91,7 @@ const BOUTON_CONNEXION = `(() => { const panneau = ${PANNEAU};
 const COPIER = `[...document.querySelectorAll('.monaco-dialog-box .dialog-buttons .monaco-button')].find((b) => visible(b) && /^(copy|copier)$/i.test(b.textContent.trim()))`;
 
 export function installerQuotidien9(banc) {
-  const { ligne, attendreCondition, attendreValeur, OUTILS_PAGE } = banc;
+  const { ligne, attendreCondition, attendreValeur, OUTILS_PAGE, DOC_AGENT } = banc;
   const rouges = new Set();
   const jugees = new Set();
   const juge = (resultats) => (nom, attendu, obtenu, ok) => {

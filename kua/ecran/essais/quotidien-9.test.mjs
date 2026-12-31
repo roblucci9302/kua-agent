@@ -2,7 +2,7 @@
 // modèle, les scénarios. Usage : node --test kua/ecran/essais/quotidien-9.test.mjs
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -153,4 +153,19 @@ test("quotidien 9 : les scénarios jouent les modes, et un témoin chacun", () =
   assert.deepEqual(modes("quotidien-9-mcp"), [NOMS[2], "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-9-mcp-connexion"), [`${NOMS[2]}-temoin`, "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-9-ligne-commande"), [`${NOMS[0]}-temoin`, "agent-refus"]);
+});
+
+// Une expression de page construite avec un nom que le module n'a pas pris ne casse qu'à l'écran, au milieu du parcours.
+test("banc : chaque module installé par le banc déclare ou reçoit les noms qu'il met dans ses expressions de page", () => {
+  const dossier = join(ICI, "..");
+  for (const fichier of readdirSync(dossier).filter((nom) => nom.endsWith(".mjs"))) {
+    const source = lire(dossier, fichier);
+    if (!source.includes("(banc)")) continue;
+    const declares = new Set([...source.matchAll(/(?:const|let)\s+([A-Z][A-Z_0-9]+)\b/g)].map(([, nom]) => nom));
+    for (const [, liste] of source.matchAll(/(?:const|import)\s*\{([^}]*)\}/g)) {
+      for (const nom of liste.split(",")) declares.add(nom.trim().split(/\s+as\s+|:\s*/).pop());
+    }
+    const employes = [...source.matchAll(/\$\{([A-Z][A-Z_0-9]+)\b/g)].map(([, nom]) => nom);
+    assert.deepEqual([...new Set(employes)].filter((nom) => !declares.has(nom) && !(nom in globalThis)), [], fichier);
+  }
 });
