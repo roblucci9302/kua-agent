@@ -1,6 +1,6 @@
 // kua_change: essais de Kua. Le navigateur intégré dessine la page en téléphone, tablette ou ordinateur, réduite pour
 // tenir dans le volet. Coutures : le calcul pur `kua/tailles-ecran`, `point`/`wheel` de stream-input, et la vraie vue
-// (tests/fixtures/kua/tailles-ecran.tsx) pour le menu et la taille envoyée à Chrome.
+// (tests/fixtures/kua/tailles-ecran.tsx) pour le bouton du menu et la taille envoyée à Chrome.
 import { describe, expect, it } from "bun:test"
 import { VIEWPORT_LIMIT } from "../../../src/shared/browser-stream"
 import { point, wheel } from "../../../webview-ui/browser/stream-input"
@@ -64,8 +64,8 @@ describe("kua tailles d'écran", () => {
     expect(tailleDe("telephone")).toEqual(TAILLES.telephone)
   })
 
-  it("le menu s'ouvre au clavier, coche le choix en cours et marque le bouton", async () => {
-    await jouerCarte("tailles-ecran", ["menu"])
+  it("le bouton du menu a son nom, s'éteint sans page et marque le choix en cours", async () => {
+    await jouerCarte("tailles-ecran", ["bouton"])
   })
 
   it("Chrome reçoit la taille choisie, puis de nouveau celle du volet", async () => {

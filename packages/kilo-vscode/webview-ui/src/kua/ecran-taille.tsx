@@ -11,28 +11,8 @@ export const MenuTailles: Component<{
   choisir: (nom: NomTaille | undefined) => void
   langue: string
   disabled: boolean
-  /** `false` : le menu se dessine sur place (essais). */
-  portal?: boolean
 }> = (props) => {
   const texte = (cle: string) => texteKua(props.langue, `kua.tailles.${cle}`) ?? ""
-  const contenu = () => (
-    <DropdownMenu.Content>
-      <DropdownMenu.RadioGroup value={props.choix ?? VOLET} onChange={(valeur) => props.choisir(lireChoix(valeur))}>
-        <For each={[VOLET, ...NOMS_TAILLES]}>
-          {(valeur) => (
-            <DropdownMenu.RadioItem value={valeur} closeOnSelect>
-              <span style={{ display: "inline-flex", width: "16px" }} aria-hidden="true">
-                <DropdownMenu.ItemIndicator>
-                  <Icon name="check-small" size="small" />
-                </DropdownMenu.ItemIndicator>
-              </span>
-              <DropdownMenu.ItemLabel>{texte(valeur)}</DropdownMenu.ItemLabel>
-            </DropdownMenu.RadioItem>
-          )}
-        </For>
-      </DropdownMenu.RadioGroup>
-    </DropdownMenu.Content>
-  )
   return (
     <DropdownMenu gutter={4} placement="bottom-end">
       <DropdownMenu.Trigger
@@ -44,7 +24,24 @@ export const MenuTailles: Component<{
         title={texte("bouton")}
         disabled={props.disabled}
       />
-      {props.portal === false ? contenu() : <DropdownMenu.Portal>{contenu()}</DropdownMenu.Portal>}
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content>
+          <DropdownMenu.RadioGroup value={props.choix ?? VOLET} onChange={(valeur) => props.choisir(lireChoix(valeur))}>
+            <For each={[VOLET, ...NOMS_TAILLES]}>
+              {(valeur) => (
+                <DropdownMenu.RadioItem value={valeur} closeOnSelect>
+                  <span style={{ display: "inline-flex", width: "16px" }} aria-hidden="true">
+                    <DropdownMenu.ItemIndicator>
+                      <Icon name="check-small" size="small" />
+                    </DropdownMenu.ItemIndicator>
+                  </span>
+                  <DropdownMenu.ItemLabel>{texte(valeur)}</DropdownMenu.ItemLabel>
+                </DropdownMenu.RadioItem>
+              )}
+            </For>
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
     </DropdownMenu>
   )
 }

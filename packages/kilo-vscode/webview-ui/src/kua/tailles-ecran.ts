@@ -18,7 +18,7 @@ export const NOMS_TAILLES: NomTaille[] = ["telephone", "tablette", "ordinateur"]
 /** La valeur du choix « Taille du volet » dans le menu. */
 export const VOLET = "volet"
 
-export const lireChoix = (valeur: string): NomTaille | undefined => NOMS_TAILLES.find((nom) => nom === valeur)
+export const lireChoix = (valeur: unknown): NomTaille | undefined => NOMS_TAILLES.find((nom) => nom === valeur)
 
 export const tailleDe = (nom: NomTaille | undefined): Taille | undefined => (nom ? TAILLES[nom] : undefined)
 

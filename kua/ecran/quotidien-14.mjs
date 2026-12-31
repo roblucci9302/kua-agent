@@ -94,11 +94,15 @@ export function installerQuotidien14(banc) {
 
     const visibleDe = (selecteur) => `[...d.querySelectorAll(${JSON.stringify(selecteur)})].find(visible)`;
     const cliquer = (trouver, part) => banc.cliquerDansLePanneau(etat.client, panneau, trouver, undefined, part);
+    // Rend le choix que le menu montrait coché en s'ouvrant.
     const choisir = async (nom) => {
       exiger(await cliquer(visibleDe(`button[aria-label="${MENU}"]`)), `le bouton « ${MENU} » est introuvable`);
       const entree = `[...d.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent.trim() === ${JSON.stringify(nom)})`;
-      exiger(await cliquer(entree), `« ${nom} » est absent du menu`);
+      exiger(await attendre(entree), `« ${nom} » est absent du menu`);
+      const coche = await panneau.evaluer(dans(`[...d.querySelectorAll('[role="menuitemradio"][aria-checked="true"]')].map((e) => e.textContent.trim()).join(", ")`));
+      exiger(await cliquer(entree), `« ${nom} » ne se clique pas`);
       exiger(await attendre(`!d.querySelector('[role="menuitemradio"]')`), "le menu ne se referme pas");
+      return coche || "rien";
     };
     const releve = () => panneau.evaluer(dans(`(() => {
       const hote = [...d.querySelectorAll('.am-browser-stream')].find((e) => e.getBoundingClientRect().width > 0);
@@ -129,7 +133,8 @@ export function installerQuotidien14(banc) {
     const touche = await attendreValeur(() => dernierEnvoi(journal(), BOUTON_RECU), DELAI_PAGE_MS);
     juger("image réduite, mon clic arrive au bon bouton", "cible", touche || "aucun clic reçu", touche === "cible");
 
-    await choisir(VOLET);
+    const coche = await choisir(VOLET);
+    juger("le menu coche la taille choisie", voulue.nom, coche, coche === voulue.nom);
     let volet = 0;
     const rendue = await attendreValeur(async () => {
       volet = Math.round((await releve())?.volet.width ?? 0);

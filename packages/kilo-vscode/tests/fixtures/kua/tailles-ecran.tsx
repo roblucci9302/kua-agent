@@ -1,5 +1,5 @@
-// kua_change: fichier propre à Kua. La vraie vue du navigateur, sous happy-dom. Argument « menu » : le menu des tailles
-// s'ouvre au clavier et coche le choix. Argument « flux » : la taille envoyée à Chrome suit le choix.
+// kua_change: fichier propre à Kua. La vraie vue du navigateur, sous happy-dom. Argument « bouton » : le bouton du menu
+// a son nom, s'éteint sans page et marque le choix. Argument « flux » : la taille envoyée à Chrome suit le choix.
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
 
@@ -70,36 +70,21 @@ async function attendre(fait: () => boolean, quoi: () => string) {
   }
 }
 
-if (process.argv.includes("menu")) {
-  const retirer = render(
-    () => <MenuTailles choix={choix()} choisir={choisir} langue="fr" disabled={false} portal={false} />,
-    racine,
-  )
-  const bouton = () => racine.querySelector("button") as HTMLButtonElement // as : absent, la ligne suivante échoue
-  assert.equal(bouton()?.getAttribute("aria-label"), "Taille de la page", racine.innerHTML)
-  const marque = bouton().getAttribute("data-variant")
-  const touche = (cible: Element) =>
-    cible.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }) as unknown as Event) // as : types de happy-dom
-  const lignes = () => [...racine.querySelectorAll('[role="menuitemradio"]')]
-  const coche = () => lignes().filter((ligne) => ligne.getAttribute("aria-checked") === "true").map((l) => l.textContent)
-  const ouvrir = async () => {
-    touche(bouton())
-    await attendre(() => lignes().length === 4, () => `menu fermé : ${racine.innerHTML}`)
-  }
-  await ouvrir()
-  assert.deepEqual(
-    lignes().map((ligne) => ligne.textContent),
-    ["Taille du volet", "Téléphone · 390 × 844", "Tablette · 820 × 1180", "Ordinateur · 1440 × 900"],
-  )
-  assert.deepEqual(coche(), ["Taille du volet"])
-  touche(lignes()[1]!)
-  await attendre(() => choix() === "telephone", () => `choix : ${choix()}`)
-  assert.notEqual(bouton().getAttribute("data-variant"), marque, "le bouton est marqué")
-  if (bouton().getAttribute("aria-expanded") !== "true") await ouvrir()
-  assert.deepEqual(coche(), ["Téléphone · 390 × 844"])
-  touche(lignes()[0]!)
-  await attendre(() => choix() === undefined, () => `choix : ${choix()}`)
-  assert.equal(bouton().getAttribute("data-variant"), marque)
+// Le menu ne s'ouvre pas sous happy-dom : ouverture, choix et coche se jugent à l'écran (kua/ecran/quotidien-14.mjs).
+if (process.argv.includes("bouton")) {
+  const [eteint, eteindre] = createSignal(true)
+  const retirer = render(() => <MenuTailles choix={choix()} choisir={choisir} langue="fr" disabled={eteint()} />, racine)
+  const bouton = racine.querySelector("button")
+  assert(bouton, racine.innerHTML)
+  assert.equal(bouton.getAttribute("aria-label"), "Taille de la page")
+  assert.equal(bouton.disabled, true, "sans page, rien à choisir")
+  eteindre(false)
+  assert.equal(bouton.disabled, false)
+  const marque = bouton.getAttribute("data-variant")
+  choisir("telephone")
+  assert.notEqual(bouton.getAttribute("data-variant"), marque, "le bouton est marqué")
+  choisir(undefined)
+  assert.equal(bouton.getAttribute("data-variant"), marque)
   retirer()
   process.exit(0)
 }
