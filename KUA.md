@@ -1117,6 +1117,10 @@ Modifié :
   dans `createRoutes` et `createListenerRoutes`, pour `PUT /kua/jeton`, `DELETE /kua/jeton` (M6b) et `PUT /kua/modeles` (M4b-2). API à part : elle n'entre ni dans `RootHttpApi` ni dans le SDK généré.
   De même pour `completionRoutes`, `POST /kua/completion`.
 
+- `packages/opencode/src/kilocode/wakeup/index.ts` (voie stricte) : le moteur tient le registre des réveils et des tâches
+  répétées hors du bac de l'outil qui les demande (`horsDuBac`) ; dedans, aucun réveil ne s'enregistrait. Le tour réveillé
+  entre dans son propre bac, comme tout autre. Essais : `test/kua/reveil-bac.test.ts`.
+
 - `packages/opencode/src/kilocode/wakeup/resume.ts` (M6b) : en tête de `resume`, aucun tour programmé ne part quand Kua a un
   serveur mais plus le jeton (`KuaJeton.manque`). Limite : un réveil unique échu pendant ce temps est perdu ; une tâche
   récurrente garde son calendrier.
