@@ -91,6 +91,29 @@ test("quotidien 8 : un témoin qui n'atteint pas son geste dit « pas pu vérifi
   for (const nom of NOMS) await assert.rejects(sans.MESURES[`${nom}-temoin`](null, { etat: {} }), sans.EchecDemarrage, nom);
 });
 
+test("quotidien 8 : j'accorde chaque carte de git jusqu'au fait attendu, et jamais une carte sans fin", async () => {
+  // Les cartes à venir, une par commande ; le fait arrive quand il n'en reste plus.
+  const decor = (cartes, arriveApres = 0) => {
+    const clics = [];
+    return { clics, outils: {
+      attendreValeur: async (lire) => { for (let i = 0; i < 5; i++) { const v = await lire(); if (v) return v; } return null; },
+      carte: async () => cartes[0] ?? null,
+      accorder: async (lue) => { clics.push(lue); cartes.shift(); },
+      arrive: () => !cartes.length && clics.length >= arriveApres,
+    } };
+  };
+  const deux = decor(["commit", "fetch"], 2);
+  assert.equal(await q8.accorderJusque(deux.outils), true);
+  assert.deepEqual(deux.clics, ["commit", "fetch"]);
+  const aucune = decor([]);
+  assert.equal(await q8.accorderJusque(aucune.outils), true);
+  assert.deepEqual(aucune.clics, []);
+  assert.equal(await q8.accorderJusque(decor([], 1).outils), false);
+  const sansFin = decor(Array(50).fill("encore"), 50);
+  assert.equal(await q8.accorderJusque(sansFin.outils), false);
+  assert.ok(sansFin.clics.length < 10);
+});
+
 test("quotidien 8 : le faux modèle et le banc disent les mêmes mots", () => {
   for (const mot of [q8.REMISE.defaut, q8.REMISE.corrige, q8.CHOIX_RELECTURE.corriger, q8.CHOIX_RELECTURE.rien, "CORRIGER-FIN-BANC", ...q8.CHOIX_TAUX, "PLAN-CHOIX-FIN-BANC", q8.RETENU, q8.CONFLIT.copie, q8.CONFLIT.resolu, q8.CONFLIT.consigne, "CONFLIT-COPIE-BANC", "CONFLIT-FIN-BANC"]) dit(mot);
 });
