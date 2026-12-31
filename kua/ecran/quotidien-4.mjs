@@ -29,6 +29,8 @@ const FEU_VERT = "liberer-reponse"; // à côté du dossier d'essai : la premiè
 export const MOT_CHERCHE = "REMISEBANC";
 export const OUTIL_MCP = "banc_code_secret";
 export const COMMANDE_DEBUG = "sh verifie-banc.sh";
+// La phrase de webview-ui/src/kua/textes.ts (« ui.approval.source.protection »).
+export const RAISON_PROTECTION = "parce que la protection de Kua l'entoure";
 
 export const REGLE_PROJET = "REGLE-PROJET-2f7a : les montants se disent en francs.";
 export const REGLE_PERSO = "REGLE-PERSO-8c51 : toujours répondre en une phrase.";
@@ -301,14 +303,18 @@ export function installerQuotidien4(banc) {
     const temoin = join(espace.dossier, VERIF.temoin);
     const question = "kua-scenario:conv-debug DEBUG-DEMANDE Vérifie le total.";
     if (!await partir(client, juger, question)) return resultats;
-    const carte = !!await attendreCondition(client, CARTE_LA, DELAI_REPONSE_MS);
-    if (!juger("la commande attend mon accord", "carte d'accord, rien de lancé",
-      `${carte ? "carte d'accord" : "aucune carte"}, ${existsSync(temoin) ? "déjà lancée" : "rien de lancé"}`, carte && !existsSync(temoin))) return resultats;
+    // Debug garde la règle d'origine du moteur (« demander ») : dans le bac fermé, une commande ordinaire part sans carte
+    // et le fil dit pourquoi (M12c-c, KUA.md). La carte sur une règle écrite est jugée par agent-accord et agent-refus.
+    const suite = () => requetes(espace, "DEBUG-DEMANDE").some((r) => r.resultats_outils >= 1);
+    const vu = await attendreValeur(async () => (await client.evaluer(CARTE_LA) ? "carte" : suite() ? "sans carte" : null), DELAI_REPONSE_MS);
     const consigne = textesRecus(requetes(espace, "DEBUG-DEMANDE")[0], "system").includes(CONSIGNE_DEBUG);
     juger(LIGNES_TEMOIN["agent-mode-debug"][0], CONSIGNE_DEBUG, consigne ? "présentes" : "absentes", consigne);
-    if (!await accorder(client, juger, etat, contexte.options)) return resultats;
+    if (!juger("la commande part sans me demander", "aucune carte, résultat rendu",
+      vu === "carte" ? "carte d'accord" : vu ? "aucune carte, résultat rendu" : "ni carte ni résultat", vu === "sans carte")) return resultats;
     await reponseVue(client, juger, question, "DEBUG-BANC");
-    juger("après mon accord, la commande a tourné (disque)", VERIF.temoin, existsSync(temoin) ? "créé" : "absent", existsSync(temoin));
+    const dit = !!await attendreCondition(client, `!!${FIL}?.textContent.includes(${JSON.stringify(RAISON_PROTECTION)})`, DELAI_FAIT_MS);
+    juger("le fil dit pourquoi elle est partie sans demander", RAISON_PROTECTION, dit ? RAISON_PROTECTION : "raison absente", dit);
+    juger("la commande a tourné (disque)", VERIF.temoin, existsSync(temoin) ? "créé" : "absent", existsSync(temoin));
     const recu = resultatsOutils(espace, "DEBUG-DEMANDE");
     juger("son résultat revient au faux modèle", VERIF.code, recu.slice(0, 200) || "aucun résultat", recu.includes(VERIF.code));
     await banc.imageDe(etat, contexte.options, "debug");
@@ -323,7 +329,7 @@ export function installerQuotidien4(banc) {
       "agent-regles-personnelles": { mesure: mesurerReglesPerso, preparer: (espace) => poserReglesPersonnelles(espace, temoin) },
       "agent-recherche-code": { mesure: mesurerRecherche, preparer: (espace) => poserRecherche(espace, temoin) },
       "agent-mcp": { mesure: mesurerMcp, preparer: (espace) => poserMcp(espace, temoin) },
-      // Les commandes gardent l'accord d'origine du moteur : la carte doit paraître.
+      // Les commandes gardent la règle d'origine du moteur : aucune règle « bash » écrite ici.
       "agent-mode-debug": { mesure: mesurerDebug, preparer: poserDebug, moteur: { permission: { edit: "allow" } } },
     };
     for (const [nom, { mesure, preparer, moteur = SANS_ACCORD }] of Object.entries(modes)) {

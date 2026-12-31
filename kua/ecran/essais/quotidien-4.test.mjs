@@ -2,7 +2,7 @@
 // les textes partagés avec le faux modèle, les scénarios. Usage : node --test kua/ecran/essais/quotidien-4.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -99,4 +99,39 @@ test("quotidien 5 : « Envoyer maintenant » a son scénario et son témoin", ()
   const modes = (nom) => JSON.parse(lire(ICI, "..", "scenarios", `${nom}.json`)).etapes.map((e) => e.mode);
   assert.deepEqual(modes("quotidien-5"), [MAINTENANT, "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-5-envoyer"), [`${MAINTENANT}-temoin`, "agent-refus"]);
+});
+
+// Le mode « Debug » joué contre une fausse vue : ce que le faux modèle a reçu et ce que l'écran montre sont donnés.
+async function jouerDebug({ carte = false, raison = true }) {
+  const faux = {
+    MODES: [], MODES_AGENT: {}, MESURES: {}, delaiMs: 0, ENVOYEE: "envoyée", DOC_AGENT: "d", SELECTEUR_FIL: "fil", SELECTEUR_CARTE: "carte",
+    ligne: (nom, attendu, obtenu, ok) => ({ nom, ok }),
+    ouvrirVueAgent: async () => ({ pret: true, resultat: { nom: "vue", ok: true } }),
+    envoyerQuestion: async () => "envoyée",
+    pointer: async () => true, auRepos: async () => true, imageDe: async () => {}, releverTextes: async () => {},
+    attendreValeur: async (lireValeur) => lireValeur(),
+    attendreCondition: async (_client, expr) => raison || !expr.includes("protection"),
+    lireJournalFaux: () => [{ outils: ["bash"], resultats_outils: 1, corps: { messages: [
+      { role: "system", content: q4.CONSIGNE_DEBUG },
+      { role: "user", content: "DEBUG-DEMANDE" },
+      { role: "tool", content: q4.VERIF.code },
+    ] } }],
+  };
+  q4.installerQuotidien4(faux);
+  const espace = banc.preparerEspace(null, null);
+  try {
+    q4.poserDebug(espace);
+    writeFileSync(join(espace.dossier, q4.VERIF.temoin), "lancee");
+    const client = { evaluer: async (expr) => (expr.startsWith("!!d?.querySelector(\"carte") ? carte : "Debug") };
+    const lignes = await faux.MESURES["agent-mode-debug"](null, { etat: { clientAgent: client }, espace, modeAgent: {}, options: {} });
+    return lignes.filter((l) => !l.ok).map((l) => l.nom);
+  } finally {
+    rmSync(espace.racine, { recursive: true, force: true });
+  }
+}
+
+test("quotidien 4 : Debug attend une commande partie sans carte, et la raison dite dans le fil", async () => {
+  assert.deepEqual(await jouerDebug({}), []);
+  assert.deepEqual(await jouerDebug({ carte: true }), ["la commande part sans me demander"]);
+  assert.deepEqual(await jouerDebug({ raison: false }), ["le fil dit pourquoi elle est partie sans demander"]);
 });

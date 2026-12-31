@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import * as banc from "../mesurer-coque.mjs";
 import { changes } from "../quotidien-2.mjs";
-import { CACHE, LIGNES_TEMOIN, MODE_PERSO, poserIgnorer, poserMentions, poserModePerso, poserRelire, VOISIN } from "../quotidien-3.mjs";
+import { CACHE, exprRepli, LIGNES_TEMOIN, MODE_PERSO, poserIgnorer, poserMentions, poserModePerso, poserRelire, VOISIN } from "../quotidien-3.mjs";
 
 const NOMS = ["agent-mentions", "agent-ignorer", "agent-mode-personnalise", "agent-relire", "agent-onglets"];
 const ICI = dirname(fileURLToPath(import.meta.url));
@@ -70,4 +70,13 @@ test("quotidien 3 : les scénarios jouent les cinq modes, et un témoin chacun",
   assert.deepEqual(modes("quotidien-3-suite"), [NOMS[2], NOMS[3], "agent-refus"]);
   assert.deepEqual(modes("quotidien-3-onglets"), [NOMS[4], "agent-refus"]);
   for (const nom of NOMS) assert.deepEqual(modes(`temoin-quotidien-3-${nom.slice("agent-".length)}`), [`${nom}-temoin`, "agent-refus"]);
+});
+
+test("quotidien 3 : le bouton de la consigne se lit dans le document de l'agent, pas dans celui de la vue", () => {
+  const bouton = { textContent: "Voir la consigne" };
+  const agent = { querySelector: (s) => (s === ".agent-manager-attribution-toggle" ? bouton : null) };
+  const vue = { querySelector: () => null, getElementById: () => ({ contentDocument: agent }) };
+  const lire = (doc) => new Function("document", `return ${exprRepli(`document.getElementById('cadre')?.contentDocument`)}`)(doc);
+  assert.equal(lire(vue), "Voir la consigne");
+  assert.equal(lire({ ...vue, getElementById: () => null }), "");
 });

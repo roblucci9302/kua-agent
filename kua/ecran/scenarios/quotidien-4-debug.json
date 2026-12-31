@@ -3,7 +3,7 @@
   "etapes": [
     {
       "nom": "Je choisis le mode Debug",
-      "attendu": "Ses consignes arrivent au modèle ; la commande tourne après mon accord",
+      "attendu": "Ses consignes arrivent au modèle ; la commande tourne sans me demander, et le fil dit pourquoi",
       "mode": "agent-mode-debug",
       "langue": "fr"
     },
