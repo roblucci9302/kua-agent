@@ -42,6 +42,7 @@ import { useLanguage } from "../../context/language"
 import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 import { texteKua } from "../../kua/textes" // kua_change: textes traduits
 import { texteMention } from "../../kua/mentions" // kua_change: noms traduits de la liste « @ »
+import { cleTerminal } from "../../kua/noms-gestes" // kua_change
 import { useVSCode } from "../../context/vscode"
 import { useConfig } from "../../context/config"
 import { recommend, type ManagerContext } from "../../utils/shortcut-hint"
@@ -1971,7 +1972,11 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     const terminalFile = await terminal
       .resolveAttachment(message, id, readTerminalContext(props.terminalContext))
       .catch((err: Error) => {
-        showToast({ variant: "error", title: "Terminal context unavailable", description: err.message })
+        // kua_change: start - la panne du terminal dans la langue de l'utilisateur
+        const dit = (cle: string) => texteKua(language.locale(), cle)
+        const title = dit("kua.mentions.terminalIndisponible") ?? ""
+        showToast({ variant: "error", title, description: dit(cleTerminal(err.message)) ?? err.message })
+        // kua_change: end
         return undefined
       })
     if (hasTerminalMention(message) && !terminalFile) {
@@ -2279,7 +2284,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
               fallback={
                 <Show
                   when={mention.worktreePicker()}
-                  fallback={<div class="file-mention-empty">No files or folders found</div>}
+                  fallback={<div class="file-mention-empty">{texteKua(language.locale(), "kua.mentions.aucunFichier") /* kua_change */}</div>}
                 >
                   <WorktreeMentionPicker
                     worktrees={mention.worktreeCandidates()}

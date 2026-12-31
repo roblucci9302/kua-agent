@@ -8,6 +8,7 @@ import { Component, For, Show, createMemo, createEffect, createSignal, on, onCle
 import { Portal } from "solid-js/web"
 import type { AssistantMessage as SDKAssistantMessage, Part as SDKPart } from "@kilocode/sdk/v2"
 import { useSession } from "../../context/session"
+import { useLanguage } from "../../context/language" // kua_change
 import { visibleParts } from "../../context/session-queue"
 import { color, label } from "../../utils/timeline/colors"
 import { geometry, hit, navigate } from "../../utils/timeline/geometry"
@@ -53,6 +54,7 @@ function collect(messages: Message[], parts: Record<string, Part[]>): TimelineBa
 
 export const TaskTimeline: Component = () => {
   const session = useSession()
+  const language = useLanguage() // kua_change
   let ref: HTMLDivElement | undefined
   let dragging = false
   let dragMoved = false
@@ -277,7 +279,7 @@ export const TaskTimeline: Component = () => {
           data-timeline-count={bars().length}
           role="slider"
           tabIndex={0}
-          aria-label="Session activity timeline"
+          aria-label={language.t("kua.frise.nom") /* kua_change */}
           aria-keyshortcuts="ArrowLeft ArrowRight Home End Enter Space"
           aria-valuemin={bars().length > 0 ? 1 : 0}
           aria-valuemax={bars().length}

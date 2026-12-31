@@ -41,6 +41,7 @@ import { type UiI18n, useI18n } from "../context/i18n"
 import { traduireRefus } from "../kua/refus" // kua_change
 import { traduireSortieVide } from "../kua/sortie-vide" // kua_change
 import { traduireCoupure } from "../kua/coupure" // kua_change
+import { nomOutil } from "../kua/noms-outils" // kua_change
 import { BasicTool, useToolApprovalLine } from "./basic-tool"
 import { BoardMessage, BoardParticipantStack, BoardRoute } from "./board-message"
 import { preview } from "./board-route"
@@ -354,7 +355,7 @@ export function getToolInfo(tool: string, input: any = {}): ToolInfo {
     default:
       return {
         icon: "mcp",
-        title: tool,
+        title: nomOutil(tool, i18n.t), // kua_change: une phrase au lieu du nom de code
       }
   }
 }
@@ -1315,7 +1316,7 @@ function McpTool(props: ToolProps) {
       const rows = messages()
       return { title: i18n.t("ui.messagePart.board.read"), subtitle: rows ? String(rows.length) : undefined }
     }
-    return { title: props.tool, subtitle: subtitle(), args: inputArgs() }
+    return { title: getToolInfo(props.tool).title, subtitle: subtitle(), args: inputArgs() } // kua_change
   }
   const labelKeys = ["description", "query", "url", "filePath", "path", "pattern", "name"]
   const skipKeys = new Set(labelKeys)

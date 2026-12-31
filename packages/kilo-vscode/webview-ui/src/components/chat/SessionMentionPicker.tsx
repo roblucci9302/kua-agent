@@ -47,7 +47,7 @@ export function SessionMentionPicker(props: Props) {
         items={(query) => filterSessions(props.sessions, query, language.t("command.session.new"))} // kua_change
         key={(item) => item.id}
         skipFilter={() => true}
-        search={{ placeholder: "Search sessions", autofocus: true }}
+        search={{ placeholder: language.t("kua.mentions.chercherConversation"), autofocus: true }} // kua_change
         onSelect={(item) => {
           if (item) props.onSelect(item)
         }}

@@ -1,0 +1,91 @@
+// kua_change: fichier propre à Kua (« aucun nom technique dans le fil »).
+// Une phrase pour chaque outil du moteur qui n'a pas de dessin à lui, puis les textes que Kilo écrivait en anglais.
+// Un outil neuf sans phrase fait rougir tests/unit/kua/noms-gestes.test.ts.
+
+/** Par nom d'outil : [français, anglais]. */
+export const NOMS_OUTILS: Readonly<Record<string, readonly [string, string]>> = {
+  invalid: ["Corriger une action mal formée", "Fix a malformed action"],
+  repo_clone: ["Copier un projet en ligne", "Copy an online project"],
+  repo_overview: ["Découvrir un projet", "Look over a project"],
+  lsp: ["Analyser le code", "Analyze code"],
+  get_context_info: ["Mesurer la mémoire de la conversation", "Check conversation memory"],
+  compact: ["Résumer la conversation", "Summarize the conversation"],
+  plan_exit: ["Terminer le plan", "Finish the plan"],
+  suggest: ["Proposer une suite", "Suggest a next step"],
+  execute: ["Enchaîner des outils", "Combine tools"],
+  semantic_search: ["Chercher dans le code par le sens", "Search code by meaning"],
+  kilo_local_recall: ["Relire d'anciennes conversations", "Look up past conversations"],
+  kilo_memory_recall: ["Consulter la mémoire du projet", "Check project memory"],
+  kilo_memory_save: ["Retenir une information", "Remember something"],
+  agent_manager_models: ["Voir les modèles d'IA", "See AI models"],
+  agent_manager: ["Piloter d'autres agents", "Manage other agents"],
+  browser_open: ["Ouvrir une page dans le navigateur", "Open a page in the browser"],
+  generate_image: ["Créer une image", "Create an image"],
+  notify_user: ["Te prévenir", "Notify you"],
+  open_plan: ["Ouvrir le plan", "Open the plan"],
+  send_file: ["Envoyer un fichier", "Send a file"],
+  link_pr: ["Relier une demande de fusion", "Link a pull request"],
+  schedule_wakeup: ["Se réveiller plus tard", "Wake up later"],
+  cancel_wakeup: ["Annuler un réveil", "Cancel a wake-up"],
+  cron_create: ["Programmer une tâche répétée", "Schedule a repeating task"],
+  cron_list: ["Voir les tâches programmées", "See scheduled tasks"],
+  cron_delete: ["Supprimer une tâche programmée", "Delete a scheduled task"],
+  board_read: ["Lire les messages entre agents", "Read messages between agents"],
+  board_post: ["Écrire à un autre agent", "Message another agent"],
+  goal: ["Gérer l'objectif", "Manage the goal"],
+  goal_report: ["Faire le point sur l'objectif", "Report on the goal"],
+  notebook_read: ["Lire un carnet de code", "Read a notebook"],
+  notebook_edit: ["Modifier un carnet de code", "Edit a notebook"],
+  notebook_execute: ["Exécuter un carnet de code", "Run a notebook"],
+}
+
+const TEXTES = {
+  fr: {
+    "kua.contexte.read": "Lire",
+    "kua.contexte.grep": "Chercher",
+    "kua.contexte.glob": "Trouver",
+    "kua.contexte.list": "Lister",
+    "ui.tool.grep": "Rechercher",
+    "ui.tool.glob": "Trouver des fichiers",
+    "kua.mentions.chercherConversation": "Chercher une conversation",
+    "kua.mentions.aucunFichier": "Aucun fichier ni dossier trouvé",
+    "kua.mentions.terminalIndisponible": "Impossible de lire le terminal",
+    "kua.terminal.vide": "Le terminal n'a rien à montrer.",
+    "kua.terminal.delai": "La lecture du terminal a pris trop de temps.",
+    "kua.terminal.annule": "La lecture du terminal a été annulée.",
+    "kua.frise.nom": "Frise de l'activité de la conversation",
+  },
+  en: {
+    "kua.contexte.read": "Read",
+    "kua.contexte.grep": "Search",
+    "kua.contexte.glob": "Find",
+    "kua.contexte.list": "List",
+    "ui.tool.grep": "Search",
+    "ui.tool.glob": "Find files",
+    "kua.mentions.chercherConversation": "Search conversations",
+    "kua.mentions.aucunFichier": "No files or folders found",
+    "kua.mentions.terminalIndisponible": "Terminal context unavailable",
+    "kua.terminal.vide": "The terminal has nothing to show.",
+    "kua.terminal.delai": "Reading the terminal took too long.",
+    "kua.terminal.annule": "Reading the terminal was cancelled.",
+    "kua.frise.nom": "Conversation activity timeline",
+  },
+}
+
+const outils = (rang: 0 | 1) =>
+  Object.fromEntries(Object.entries(NOMS_OUTILS).map(([nom, phrases]) => [`kua.outil.${nom}`, phrases[rang]]))
+
+export const GESTES: Record<"fr" | "en", Record<string, string>> = {
+  fr: { ...TEXTES.fr, ...outils(0) },
+  en: { ...TEXTES.en, ...outils(1) },
+}
+
+// Les pannes que hooks/useTerminalContext.ts écrit en anglais.
+const PANNES: Readonly<Record<string, string>> = {
+  "No terminal content available": "kua.terminal.vide",
+  "Timed out while reading terminal output": "kua.terminal.delai",
+  "Terminal context request cancelled": "kua.terminal.annule",
+}
+
+/** La clé de la panne ; une panne inconnue n'a pas de texte, son message s'affiche tel quel. */
+export const cleTerminal = (message: string) => PANNES[message] ?? "kua.terminal.autre"

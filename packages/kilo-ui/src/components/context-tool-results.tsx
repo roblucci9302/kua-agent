@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onMount } from "solid-js"
 import type { ToolPart } from "@kilocode/sdk/v2"
 import { getFilename } from "@opencode-ai/core/util/path"
 import { useReducedMotion } from "../hooks/use-reduced-motion"
-import { useI18n } from "../context/i18n"
+import { useI18n, type UiI18n, type UiI18nKey } from "../context/i18n" // kua_change
 import { BasicTool } from "./basic-tool"
 import { ToolStatusTitle } from "./tool-status-title"
 import { AnimatedCountList } from "./tool-count-summary"
@@ -11,25 +11,29 @@ import { GROW_SPRING } from "./motion"
 import { useSpring } from "./motion-spring"
 import { busy, updateScrollMask, useCollapsible, useRowWipe } from "./tool-utils"
 
-function contextToolLabel(part: ToolPart): { action: string; detail: string } {
+// kua_change: start - les gestes dans la langue de l'utilisateur
+function contextToolLabel(part: ToolPart, t: UiI18n["t"]): { action: string; detail: string } {
+  // as : la clé « kua. » n'est pas dans le dictionnaire typé de l'amont.
+  const geste = () => t(`kua.contexte.${part.tool}` as UiI18nKey)
+  // kua_change: end
   const state = part.state
   const title = "title" in state ? (state.title as string | undefined) : undefined
   const input = state.input
   if (part.tool === "read") {
     const path = input?.filePath as string | undefined
-    return { action: "Read", detail: title || (path ? getFilename(path) : "") }
+    return { action: geste(), /* kua_change */ detail: title || (path ? getFilename(path) : "") }
   }
   if (part.tool === "grep") {
     const pattern = input?.pattern as string | undefined
-    return { action: "Search", detail: title || (pattern ? `"${pattern}"` : "") }
+    return { action: geste(), /* kua_change */ detail: title || (pattern ? `"${pattern}"` : "") }
   }
   if (part.tool === "glob") {
     const pattern = input?.pattern as string | undefined
-    return { action: "Find", detail: title || (pattern ?? "") }
+    return { action: geste(), /* kua_change */ detail: title || (pattern ?? "") }
   }
   if (part.tool === "list") {
     const path = input?.path as string | undefined
-    return { action: "List", detail: title || (path ? getFilename(path) : "") }
+    return { action: geste(), /* kua_change */ detail: title || (path ? getFilename(path) : "") }
   }
   return { action: part.tool, detail: title || "" }
 }
@@ -109,6 +113,7 @@ export function ContextToolGroupHeader(props: {
 }
 
 export function ContextToolExpandedList(props: { parts: ToolPart[]; expanded: boolean }) {
+  const i18n = useI18n() // kua_change
   let contentRef: HTMLDivElement | undefined
   let bodyRef: HTMLDivElement | undefined
   let scrollRef: HTMLDivElement | undefined
@@ -129,7 +134,7 @@ export function ContextToolExpandedList(props: { parts: ToolPart[]; expanded: bo
         <div ref={scrollRef} data-component="context-tool-expanded-list" onScroll={updateMask}>
           <For each={props.parts}>
             {(part) => {
-              const label = createMemo(() => contextToolLabel(part))
+              const label = createMemo(() => contextToolLabel(part, i18n.t)) /* kua_change */
               return (
                 <div data-component="context-tool-expanded-row">
                   <span data-slot="context-tool-expanded-action">{label().action}</span>
@@ -145,6 +150,7 @@ export function ContextToolExpandedList(props: { parts: ToolPart[]; expanded: bo
 }
 
 export function ContextToolRollingResults(props: { parts: ToolPart[]; pending: boolean }) {
+  const i18n = useI18n() // kua_change
   const reduce = useReducedMotion()
   const wiped = new Set<string>()
   const [mounted, setMounted] = createSignal(false)
@@ -163,7 +169,7 @@ export function ContextToolRollingResults(props: { parts: ToolPart[]; pending: b
         animate
         getKey={(part) => part.callID || part.id}
         render={(part) => {
-          const label = createMemo(() => contextToolLabel(part))
+          const label = createMemo(() => contextToolLabel(part, i18n.t)) /* kua_change */
           const k = part.callID || part.id
           return (
             <div data-component="context-tool-rolling-row">
