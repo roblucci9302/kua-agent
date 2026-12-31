@@ -787,6 +787,28 @@ class TestScenariosQuotidienHuit(unittest.TestCase):
                 self.assertIn("CONFLIT-FIN-BANC", apres("CONFLICT")["texte"])
 
 
+    def test_demande_de_fusion_pousse_puis_cree_vers_la_base_de_la_consigne(self):
+        consigne = ('Create a pull request for the current branch in worktree "/copie", '
+                    'into its saved base branch "main". Do not use another.')
+        suite = [{"role": "user", "content": "kua-scenario:conv-conflit suite"},
+                 {"role": "assistant", "content": "CONFLIT-COPIE-BANC"}, {"role": "user", "content": consigne}]
+
+        def apres(*resultats):
+            messages = suite + [{"role": "tool", "tool_call_id": "x", "content": c} for c in resultats]
+            corps = requete(messages, outils=False)
+            corps["tools"] = [{"type": "function", "function": {"name": "bash"}}]
+            return faux_modele.decider(corps, DOSSIER)
+
+        self.assertEqual(apres()["arguments"]["command"], "git push -q -u origin HEAD")
+        creation = apres("ok")["arguments"]["command"]
+        self.assertIn("gh pr create --base main --title", creation)
+        self.assertIn("--body-file", creation)
+        self.assertIn("DEMANDE-FIN-BANC", apres("ok", "https://exemple")["texte"])
+        # Un message de scénario arrivé après la consigne reprend la main.
+        suite.append({"role": "user", "content": "kua-scenario:conv-selection"})
+        self.assertIn("SELECTION-BANC", apres()["texte"])
+
+
 class TestScenariosQuotidienNeuf(unittest.TestCase):
     def decider(self, texte, *resultats):
         messages = [{"role": "user", "content": texte}]
