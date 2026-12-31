@@ -238,6 +238,7 @@ jobs:
         ./test/kilocode/session-compaction-chunks.test.ts
         ./test/kilocode/session-compaction-safety.test.ts
         ./test/kilocode/session-compaction-settle.test.ts
+        ./test/kilocode/session/transcript.test.ts
         ./test/kua/reprise.test.ts
         ./test/kua/refus-arrete-tout.test.ts
         ./test/kua/secrets.test.ts
@@ -375,7 +376,7 @@ jobs:
         ./test/kilocode/notebook-tools.test.ts
         ./test/kilocode/tool-registry-indexing.test.ts
         ./test/kua/annexe.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "181"
+      FICHIERS_MOTEUR_ATTENDUS: "182"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua annexe : écrire >=3
         kua annexe : exécuter >=3
