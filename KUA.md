@@ -2039,12 +2039,13 @@ Marqués `kua_change` :
   s'ajoute : elle peut demander ou refuser, jamais lever celle des fichiers. Refusés avant la carte, avec la raison : un
   carnet hors du projet, ignoré (`.kilocodeignore`, sinon les `.gitignore`), absent, déjà là quand on le crée, ou un fichier
   qui n'est pas un carnet. Le bac est consulté avant de demander à l'éditeur d'écrire.
-  Le moteur transmet le vrai fichier qu'il a jugé ; l'éditeur le compare avant de lire, d'écrire et d'enregistrer. Un carnet
-  propre est enregistré après la modification ; si l'utilisateur y avait des changements, rien n'est enregistré à sa place.
-  L'agent sait lequel des deux a eu lieu, ou que l'enregistrement a échoué. Créer ne remplace jamais un fichier. Sans langue
-  donnée, une cellule de code prend celle de ses voisines, sinon python.
-  La carte dit le geste, la cellule et le carnet, puis le texte entier, signes cachés visibles ; le fil nomme le geste, jamais
-  le texte.
+  Le moteur transmet le vrai fichier qu'il a jugé ; l'éditeur le compare au chemin demandé et à l'adresse du carnet ouvert
+  avant de lire, d'écrire et d'enregistrer. Un carnet propre est enregistré après la modification ; si l'utilisateur y avait
+  des changements, rien n'est enregistré à sa place. L'agent sait si le carnet est enregistré, sinon la vraie raison. Créer ne
+  remplace jamais un fichier. Une cellule remplacée par la même sorte garde ses sorties et ses métadonnées, et l'agent sait
+  que ces sorties datent d'avant. Sans langue donnée, une cellule de code prend celle de ses voisines, sinon python.
+  La carte dit le geste, la cellule et le carnet, puis le texte entier, signes cachés visibles, ou que la cellule sera vide ;
+  le fil nomme le geste, jamais le texte.
   Ajouté : `opencode/src/kua/carnets.ts` et `carnets-regles.ts`, `kilo-vscode/src/kua/carnets.ts` et, sous
   `kilo-vscode/webview-ui/src/kua/`, `carnet-lecture.ts` et `carnet.tsx`. Modifié, sous `opencode/src/` :
   `kilocode/tool/notebook-host.ts`, `kilocode/tool/registry.ts`, `kilocode/notebook/protocol.ts`, `kilocode/agent/index.ts`,
@@ -2055,7 +2056,7 @@ Marqués `kua_change` :
   `kilo-vscode/tests/unit/notebook-core.test.ts` et `i18n-unused-keys.test.ts`.
   Limites. Un chemin changé entre la dernière comparaison et l'écriture par l'éditeur n'est pas couvert. La recherche d'un
   carnet s'arrête à 50 000 entrées ou 2 secondes : au-delà, les outils ne viennent que si la conversation cite un carnet. Le
-  SDK généré ne connaît ni `target` ni `save`.
+  SDK généré ne connaît ni `target`, ni `save`, ni `keptOutputs`.
 - **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
   `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
   `playwright-core` ne se lit plus à l'activation mais au premier lancement du navigateur intégré.
