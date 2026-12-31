@@ -683,6 +683,27 @@ class TestScenariosQuotidienSix(unittest.TestCase):
         self.assertIn("CROCHET-BANC", self.decider("crochet", ["x"])["texte"])
 
 
+class TestScenariosQuotidienSept(unittest.TestCase):
+    def decider(self, texte, resultats=0):
+        messages = [{"role": "user", "content": texte}] + [{"role": "tool", "tool_call_id": "x", "content": "ok"}] * resultats
+        corps = requete(messages, outils=False)
+        corps["tools"] = [{"type": "function", "function": {"name": n}} for n in ("read", "edit")]
+        return faux_modele.decider(corps, DOSSIER)
+
+    def test_commentaire_modifie_puis_corrige(self):
+        for mot, avant, apres in (("commentaire-avant", faux_modele.TOTAL_AVANT, faux_modele.TOTAL_APRES),
+                                  ("commentaire", faux_modele.TOTAL_APRES, faux_modele.TOTAL_COMMENTE)):
+            texte = "## Review Comments kua-scenario:conv-" + mot + " suite"
+            self.assertEqual(self.decider(texte)["nom"], "read")
+            appel = self.decider(texte, 1)["arguments"]
+            self.assertEqual((appel["oldString"], appel["newString"]), (avant, apres))
+            self.assertEqual(self.decider(texte, 2)["type"], "texte")
+
+    def test_une_conversation_citee_ne_prend_pas_la_place_de_ma_demande(self):
+        r = self.decider("## User\nkua-scenario:conv-histoire-un HIST-UN\nkua-scenario:conv-mentions Reprends")
+        self.assertIn("MENTIONS-BANC", r["texte"])
+
+
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
 

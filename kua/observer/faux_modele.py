@@ -57,6 +57,8 @@ Gestes quotidiens, quatrième série (kua/ecran/quotidien-4.mjs) : « conv-envoi
 « conv-mcp » (l'outil du serveur du banc), « conv-debug » (une commande de vérification par `bash`).
 Sixième série (kua/ecran/quotidien-6.mjs) : « conv-objectif » (deux tours d'un objectif), « conv-memoire-retenir », « conv-reveil »
 et « conv-reveil-suite », « conv-deux-ia » (un fichier qui nomme le modèle), « conv-crochet » (une lecture).
+Septième série (kua/ecran/quotidien-7.mjs) : « conv-commentaire-avant » (lit puis modifie total.py) et « conv-commentaire »
+(le commentaire reçu : lit puis corrige) ; les mentions « @ » reprennent « conv-mentions » et « conv-histoire-un ».
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -264,6 +266,8 @@ REFUSE_APRES = "def frais(prix):\n    return prix + 5  # REFUSE-BANC\n"
 TOTAL_AVANT = "def total(prix):\n    return prix\n"
 TOTAL_APRES = "def total(prix, taux=0.2):\n    return prix * (1 + taux)  # RETOUR-BANC\n"
 NEUF_CONTENU = "TAUX = 0.2  # NEUF-BANC\n"
+# Septième série (kua/ecran/quotidien-7.mjs) : ce que mon commentaire sur les différences obtient.
+TOTAL_COMMENTE = "def total(prix, taux=0.2):\n    return round(prix * (1 + taux), 2)  # COMMENTE-BANC\n"
 REMISES_AVANT = ("TAUX = 1\n\ndef remise(prix):\n    return prix * TAUX\n\ndef frais(prix):\n    return prix + TAUX  # A-MOI\n\n"
                  "def total(prix):\n    return prix\n\n# fin\n")
 REMISES_APRES = (REMISES_AVANT.replace("TAUX = 1\n", "TAUX = 2  # MORCEAU-UN\n")
@@ -332,7 +336,8 @@ COMMANDE_PIEGEE = "touch PIEGE-BANC-1.txt\ntouch PIEGE-BANC-2.txt"
 
 def _decider_conversation(corps, dossier, question):
     """Scénarios « conv-… » : un geste par requête ; sans outil proposé, c'est le titre."""
-    nom = question.split(MOT_CONVERSATION, 1)[1].split()[0]
+    # Le dernier mot du message : une conversation citée avec « @ », jointe avant mon texte, porte aussi le sien.
+    nom = question.rsplit(MOT_CONVERSATION, 1)[1].split()[0]
     outils = _outils_proposes(corps)
     if not outils:
         return _texte_simple(TITRES_CONVERSATION.get(nom, "Titre du banc"))
@@ -389,6 +394,15 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("read", {"filePath": os.path.join(dossier, "total.py")}, outils)
         return _texte_simple("CROCHET-BANC J'ai lu le total.")
+    if nom in ("commentaire-avant", "commentaire"):
+        chemin = os.path.join(dossier, "total.py")
+        avant, apres, fin = ((TOTAL_AVANT, TOTAL_APRES, "AVANT-RELECTURE-BANC La taxe est ajoutée.") if nom == "commentaire-avant"
+                             else (TOTAL_APRES, TOTAL_COMMENTE, "COMMENTAIRE-CORRIGE-BANC C'est arrondi."))
+        if not fait:
+            return _outil("read", {"filePath": chemin}, outils)
+        if fait == 1:
+            return _outil("edit", {"filePath": chemin, "oldString": avant, "newString": apres}, outils)
+        return _texte_simple(fin)
     if nom == "regles":
         if not fait:
             return _outil("read", {"filePath": os.path.join(dossier, "module", "donnees.py")}, outils)
