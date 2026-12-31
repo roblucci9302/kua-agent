@@ -143,14 +143,33 @@ describe("kua navigateur : l'outil", () => {
     }),
   )
 
-  it.instance("site public : demande pour ce site exact, même pour lire, puis agit une fois accordé", () =>
+  it.instance("site public : un geste est refusé sans déranger l'utilisateur, qui peut le faire lui-même", () =>
+    Effect.gen(function* () {
+      const recus = yield* courtier({ ou: site("exemple.test"), rendu: renduDe("exemple.test") })
+      const demandes: Parametres[] = [
+        { action: "click", ref: "e2" },
+        { action: "fill", ref: "e2", text: "Ada" },
+        { action: "select", ref: "e2", text: "Ada" },
+        { action: "press", text: "Enter" },
+      ]
+      for (const demande of demandes) {
+        const rendu = yield* agir(demande)
+        expect([demande.action, rendu.metadata.status]).toEqual([demande.action, "error"])
+        expect(rendu.output).toMatch(/public site.*user/)
+      }
+      expect(yield* (yield* Permission.Service).list()).toEqual([])
+      expect(gestes(recus)).toEqual([])
+    }),
+  )
+
+  it.instance("site public : demande à lire ce site exact, puis le lit une fois accordé", () =>
     Effect.gen(function* () {
       const recus = yield* courtier({ ou: site("exemple.test"), rendu: renduDe("exemple.test") })
       const tour = yield* agir({ action: "read" }).pipe(Effect.forkScoped)
       const carte = yield* laCarte
-      expect(carte.patterns).toEqual(["act:https://exemple.test"])
-      expect(carte.always).toEqual(["act:https://exemple.test"])
-      expect(carte.metadata.rules).toEqual(["act:https://exemple.test"])
+      expect(carte.patterns).toEqual(["read:https://exemple.test"])
+      expect(carte.always).toEqual(["read:https://exemple.test"])
+      expect(carte.metadata.rules).toEqual(["read:https://exemple.test"])
       expect(gestes(recus)).toEqual([])
       yield* (yield* Permission.Service).reply({ requestID: carte.id, reply: "once" })
       expect((yield* Fiber.join(tour)).metadata.status).toBe("ready")
@@ -166,23 +185,25 @@ describe("kua navigateur : l'outil", () => {
       const premier = yield* agir({ action: "read" }).pipe(Effect.forkScoped)
       yield* permission.reply({ requestID: (yield* laCarte).id, reply: "always" })
       yield* Fiber.join(premier)
-      yield* agir({ action: "click", ref: "e2" })
+      yield* agir({ action: "read" })
+      expect(gestes(recus)).toHaveLength(2)
+      expect((yield* agir({ action: "click", ref: "e2" })).metadata.status).toBe("error")
       expect(gestes(recus)).toHaveLength(2)
 
       scene.ou = site("deux.test")
       const autre = yield* agir({ action: "read" }).pipe(Effect.forkScoped)
       const carte = yield* laCarte
-      expect(carte.patterns).toEqual(["act:https://deux.test"])
+      expect(carte.patterns).toEqual(["read:https://deux.test"])
       yield* permission.reply({ requestID: carte.id, reply: "reject" })
       yield* Fiber.await(autre)
       expect(gestes(recus)).toHaveLength(2)
     }),
   )
 
-  it.instance("refusé : aucun geste n'est envoyé", () =>
+  it.instance("refusé : rien n'est lu", () =>
     Effect.gen(function* () {
       const recus = yield* courtier({ ou: site("exemple.test"), rendu: renduDe("exemple.test") })
-      const tour = yield* agir({ action: "click", ref: "e2" }).pipe(Effect.forkScoped)
+      const tour = yield* agir({ action: "read" }).pipe(Effect.forkScoped)
       yield* (yield* Permission.Service).reply({ requestID: (yield* laCarte).id, reply: "reject" })
       expect(Exit.isFailure(yield* Fiber.await(tour))).toBe(true)
       expect(gestes(recus)).toEqual([])
@@ -342,7 +363,10 @@ describe("kua navigateur : l'outil", () => {
     Effect.gen(function* () {
       const siennes = yield* regles
       expect(Permission.evaluate("browser_act", "act:local", siennes).action).toBe("allow")
-      expect(Permission.evaluate("browser_act", "act:https://exemple.test", siennes).action).toBe("ask")
+      expect(Permission.evaluate("browser_act", "read:https://exemple.test", siennes).action).toBe("ask")
+      // Un « toujours » donné pour lire ne vaudra jamais pour un geste sur ce site.
+      const toujours = Permission.fromConfig({ browser_act: { "read:https://exemple.test": "allow" } })
+      expect(Permission.evaluate("browser_act", "act:https://exemple.test", siennes, toujours).action).toBe("ask")
       const outils = ["browser_open", "browser_act"]
       expect([...Permission.disabled(outils, siennes)]).toEqual([])
       const sans = [...siennes, ...Permission.fromConfig({ browser_open: "deny" })]

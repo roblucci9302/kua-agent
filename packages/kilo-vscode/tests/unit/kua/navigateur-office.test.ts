@@ -6,6 +6,9 @@ import fs from "node:fs"
 import path from "node:path"
 import * as vscode from "vscode"
 import { openBrowserLink, shouldOpenLinkInIntegratedBrowser } from "../../../src/browser-links"
+import { regleDuNavigateur } from "../../../webview-ui/src/kua/accord-libelles"
+import { texteKua } from "../../../webview-ui/src/kua/textes"
+import { texteReglages } from "../../../webview-ui/src/kua/textes-reglages"
 import { FaussePage, monter, type Montage, type Options } from "./decor-navigateur"
 
 const racine = path.resolve(import.meta.dir, "../../..")
@@ -167,5 +170,18 @@ describe("kua navigateur : d'office", () => {
     await montage.ouvrir("ses_a", page())
     expect(montage.courtier.get("ses_a")?.status).toBe("ready")
     expect(vus.map((options) => porte(options).length)).toEqual([0, 2, 0])
+  })
+
+  it("la carte d'accord et les Réglages ne promettent que la lecture sur un site public", () => {
+    for (const [langue, attendu] of [
+      ["fr", /Lire la page de ce site.*https:\/\/exemple\.test$/],
+      ["en", /Read the page of this site.*https:\/\/exemple\.test$/],
+    ] as const) {
+      const dire = (cle: string) => texteKua(langue, cle) ?? cle
+      expect(regleDuNavigateur("read:https://exemple.test", dire)).toMatch(attendu)
+      expect(regleDuNavigateur("act:local", dire)).toBe(dire("kua.accord.agirLocal"))
+      for (const cle of ["settings.autoApprove.tool.browser_act", "settings.permissions.tool.browser_act.description"])
+        expect([cle, texteReglages(langue, cle)]).toEqual([cle, expect.stringMatching(/seulement|only/)])
+    }
   })
 })

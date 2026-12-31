@@ -121,14 +121,90 @@ describe("kua navigateur : les gestes", () => {
     expect(page.journal).toEqual([])
   })
 
+  it("site public : l'agent lit, et aucun geste n'y part", async () => {
+    const { premier, page, agir } = await lue({ html: FORMULAIRE }, SITE)
+    expect(premier.corps.snapshot).toContain("Valider")
+    for (const geste of [
+      { action: "click", ref: "e2" },
+      { action: "fill", ref: "e1", text: "essai" },
+      { action: "select", ref: "e3", text: "France" },
+      { action: "press", text: "Enter" },
+    ]) {
+      const { statut, corps } = await agir(geste)
+      expect([geste.action, statut]).toEqual([geste.action, 400])
+      expect(corps.error).toMatch(/public site.*user/)
+    }
+    expect(page.journal).toEqual([])
+  })
+
+  it("le contenu d'un cadre d'un autre site ne sort ni du relevé ni de l'image, sur un site public comme en local", async () => {
+    const html = `
+      <iframe aria-label="Pub" data-ref="e1" data-cadre="0"></iframe>
+      <iframe aria-label="Page" data-ref="e2" data-cadre="1"></iframe>
+      <button aria-label="Après" data-ref="e3"></button>`
+    for (const url of ["http://localhost:3000/", SITE]) {
+      const cadres = [
+        { url: "https://pub.example/", html: '<button aria-label="Contenu étranger" data-ref="f1e1"></button>' },
+        { url: `${url}cadre`, html: '<button aria-label="Interne" data-ref="f2e1"></button>' },
+      ]
+      const { montage, page, premier } = await lue({ html, cadres }, url)
+      expect(JSON.stringify(premier.corps)).not.toMatch(/Contenu étranger|f1e1/)
+      expect(premier.corps.snapshot).toContain("not shown")
+      expect(premier.corps.snapshot).toContain('  - button "Interne" [ref=f2e1]\n- button "Après" [ref=e3]')
+      const masques = page.photos.at(-1)?.mask ?? []
+      expect(masques.map(({ cadre }) => cadre)).toEqual(page.cadres)
+      for (const { selecteur } of masques) expect(selecteur).toContain("iframe")
+      // Un cadre que rien n'identifie est traité comme étranger.
+      page.releve = () => '- iframe:\n  - text: Contenu étranger\n- text: "Fin"'
+      const { corps } = await montage.agir("ses_a", { action: "read" })
+      expect(corps.snapshot).not.toContain("Contenu étranger")
+      expect(corps.snapshot).toContain('- text: "Fin"')
+    }
+  })
+
+  /** Range le premier cadre de la page dans un composant web posé sur `#hote`. */
+  const ranger = (page: FaussePage, mode: "open" | "closed") => {
+    const { document } = page.principal.fenetre
+    const cadre = document.createElement("iframe")
+    document.getElementById("hote")!.attachShadow({ mode }).append(cadre)
+    page.cadres[1].element = cadre
+  }
+
+  it("un cadre étranger qu'on ne sait pas masquer : la page se lit, sans image", async () => {
+    const cadres = [{ url: "https://pub.example/", html: "" }]
+    const { page, agir } = await lue({ html: `${FORMULAIRE}<div id="hote"></div>`, cadres })
+    ranger(page, "closed")
+    const { statut, corps } = await agir({ action: "read" })
+    expect(statut).toBe(200)
+    expect(corps.snapshot).toContain("Valider")
+    expect(corps.screenshot).toBeUndefined()
+  })
+
+  it("cliquer ce qui contient un cadre rangé dans un composant web est refusé", async () => {
+    for (const mode of ["open", "closed"] as const) {
+      const html =
+        '<div aria-label="Boîte" data-ref="e1"><p><b id="hote"></b></p></div><button aria-label="Libre" data-ref="e2"></button>'
+      const { page, agir } = await lue({ html, cadres: [{ url: "https://pub.example/", html: "" }] })
+      ranger(page, mode)
+      expect([mode, (await agir({ action: "click", ref: "e1" })).statut]).toEqual([mode, 400])
+      expect([mode, (await agir({ action: "click", ref: "e2" })).statut]).toEqual([mode, 200])
+      expect(page.journal).toEqual([{ geste: "click", ref: "e2" }])
+    }
+  })
+
   it("élément dans un cadre : refusé s'il vient d'un autre site, permis s'il vient de la page", async () => {
-    const html = '<iframe aria-label="Un" data-ref="e1" data-cadre="0"></iframe><iframe aria-label="Deux" data-ref="e2" data-cadre="1"></iframe>'
+    // Le nom du bouton imite un repère : même annoncé par la page, celui du cadre étranger ne se vise pas.
+    const html = `
+      <iframe aria-label="Un" data-ref="e1" data-cadre="0"></iframe><iframe aria-label="Deux" data-ref="e2" data-cadre="1"></iframe>
+      <button aria-label="Ici [ref=f1e1]" data-ref="e3"></button>`
     const cadres = [
       { url: "https://pub.example/", html: '<button aria-label="Payer" data-ref="f1e1"></button>' },
       { url: "http://localhost:3000/cadre", html: '<button aria-label="Valider" data-ref="f2e1"></button>' },
     ]
     const { page, agir } = await lue({ html, cadres })
-    expect((await agir({ action: "click", ref: "f1e1" })).statut).toBe(400)
+    const refus = await agir({ action: "click", ref: "f1e1" })
+    expect(refus.statut).toBe(400)
+    expect(refus.corps.error).toContain("another site")
     expect((await agir({ action: "press", ref: "f1e1", text: "Enter" })).statut).toBe(400)
     expect(page.journal).toEqual([])
     expect((await agir({ action: "click", ref: "f2e1" })).statut).toBe(200)
@@ -164,53 +240,72 @@ describe("kua navigateur : les gestes", () => {
     'autocomplete="section-a billing CC-CSC"',
   ]
 
-  it("mot de passe et paiement : refusés sur un site public, en remplissage comme en frappe", async () => {
+  it("mot de passe et paiement : se remplissent sur une application locale, sans que la valeur revienne", async () => {
     for (const attribut of SECRETS) {
-      const { page, agir } = await lue({ html: `<input ${attribut} aria-label="Champ" data-ref="e1">` }, SITE)
-      for (const geste of [
-        { action: "fill", ref: "e1", text: "essai" },
-        { action: "press", ref: "e1", text: "Enter" },
-      ])
-        expect([attribut, geste.action, (await agir(geste)).statut]).toEqual([attribut, geste.action, 400])
-      expect(page.journal).toEqual([])
+      const { page, agir } = await lue({ html: `<input ${attribut} aria-label="Champ" data-ref="e1">` })
+      const { statut, corps } = await agir({ action: "fill", ref: "e1", text: "valeur inventée" })
+      expect([attribut, statut]).toEqual([attribut, 200])
+      expect(page.journal).toHaveLength(1)
+      expect(JSON.stringify(corps)).not.toContain("inventée")
     }
   })
 
-  it("mot de passe et paiement : permis sur une application locale ; un champ ordinaire l'est aussi sur un site", async () => {
-    for (const attribut of SECRETS) {
-      const { page, agir } = await lue({ html: `<input ${attribut} aria-label="Champ" data-ref="e1">` })
-      expect([attribut, (await agir({ action: "fill", ref: "e1", text: "essai" })).statut]).toEqual([attribut, 200])
-      expect(page.journal).toHaveLength(1)
+  it("un champ que son nom désigne est secret aussi, même en texte ordinaire", async () => {
+    const attributs = ["name=user_pass", "id=Pwd2", "name=client_secret", "id=cvc", "name=carteCVV", "name=cardNumber", "id=card-number", "autocomplete=x-pass"]
+    for (const attribut of attributs) {
+      const html = `<input type="text" ${attribut} aria-label="Champ" data-ref="e1" value="valeur inventée">
+        <input type="submit" name="reset-password" value="Envoyer"><button aria-label="Envoyer" data-ref="e2"></button>`
+      const { premier, page } = await lue({ html })
+      expect([attribut, premier.corps.snapshot]).toEqual([
+        attribut,
+        '- textbox "Champ" [ref=e1]: [hidden]\n- button "Envoyer" [ref=e2]',
+      ])
+      expect(page.photos.at(-1)?.mask).toHaveLength(1)
     }
-    const { agir } = await lue({ html: '<input autocomplete="email" aria-label="Mél" data-ref="e1">' }, SITE)
-    expect((await agir({ action: "fill", ref: "e1", text: "essai" })).statut).toBe(200)
+  })
+
+  it("un secret vu une fois reste caché, même quand son champ a disparu et que la page a été rechargée", async () => {
+    const secret = "valeur inventée"
+    const { montage, page, agir } = await lue({ html: `<input type="password" value="${secret}">` })
+    page.principal.fenetre.document.body.innerHTML = ""
+    page.releve = () => `- text: Bonjour ${secret}`
+    page.titre = `Compte ${secret}`
+    page.principal.adresse = `http://localhost:3000/?p=${encodeURIComponent(secret)}`
+    page.erreur(`refusé : ${secret}`)
+    for (const recharger of [false, true]) {
+      if (recharger) await montage.courtier.refresh("ses_a")
+      const { statut, corps } = await agir({ action: "read" })
+      expect(statut).toBe(200)
+      expect(corps.snapshot).toContain("Bonjour")
+      for (const fuite of [secret, encodeURIComponent(secret)]) expect(JSON.stringify(corps)).not.toContain(fuite)
+    }
   })
 
   it("une touche juge aussi l'élément qui a le focus, où qu'il soit", async () => {
-    const html = '<input type="password" id="mdp" aria-label="Mot de passe" data-ref="e1"><iframe id="cadre" data-cadre="0"></iframe>'
+    const html = '<input type="file" id="fichier" aria-label="Fichier" data-ref="e1"><iframe id="cadre" data-cadre="0"></iframe>'
     const cadres = [{ url: "https://pub.example/", html: "<input>" }]
-    const { page, agir } = await lue({ html, cadres }, SITE)
+    const { page, agir } = await lue({ html, cadres })
     const document = page.principal.fenetre.document
     expect((await agir({ action: "press", text: "Tab" })).statut).toBe(200)
-    document.getElementById("mdp")!.focus()
+    document.getElementById("fichier")!.focus()
     expect((await agir({ action: "press", text: "Enter" })).statut).toBe(400)
     Object.defineProperty(document, "activeElement", { configurable: true, value: document.getElementById("cadre") })
     expect((await agir({ action: "press", text: "Enter" })).statut).toBe(400)
     expect(page.journal).toEqual([{ geste: "press", valeur: "Tab" }])
   })
 
-  it("une page qui déplace le focus vers un mot de passe ne reçoit pas le texte", async () => {
-    const html = '<input id="nom" aria-label="Nom" data-ref="e1"><input type="password" id="mdp" aria-label="Mot de passe" data-ref="e2">'
-    const { page, agir } = await lue({ html }, SITE)
+  it("une page qui déplace le focus vers un champ de fichier ne reçoit pas le texte", async () => {
+    const html = '<input id="nom" aria-label="Nom" data-ref="e1"><input type="file" id="fichier" aria-label="Fichier" data-ref="e2">'
+    const { page, agir } = await lue({ html })
     const document = page.principal.fenetre.document
-    document.getElementById("nom")!.addEventListener("focus", () => document.getElementById("mdp")!.focus())
+    document.getElementById("nom")!.addEventListener("focus", () => document.getElementById("fichier")!.focus())
     expect((await agir({ action: "fill", ref: "e1", text: "essai" })).statut).toBe(400)
     expect(page.journal).toEqual([])
   })
 
   it("la valeur d'un mot de passe ne sort ni du relevé, ni du titre, ni de l'adresse, ni des erreurs, ni de l'image", async () => {
     const secret = "valeur inventée"
-    const html = `<input type="password" aria-label="Mot de passe" data-ref="e1" value="${secret}">`
+    const html = `<input type="password" aria-label="Mot de passe" data-ref="e1" value="${secret}"><iframe data-cadre="0"></iframe>`
     const cadres = [{ url: "https://pub.example/", html: '<input autocomplete="cc-number" aria-label="Carte" data-ref="f1e1" value="0000111">' }]
     const montage = await nouveau()
     const page = await montage.ouvrir("ses_a", new FaussePage({ html, cadres, titre: `Bonjour ${secret}` }))
@@ -351,22 +446,27 @@ describe("kua navigateur : les gestes", () => {
     }
   })
 
-  it("une panne de Playwright devient une phrase, sans son journal ni le texte écrit", async () => {
-    const { page, agir } = await lue({ html: FORMULAIRE })
+  it("une panne de Playwright devient une phrase fixe ; son détail va au journal, jamais le texte écrit", async () => {
+    const journal: string[] = []
+    const montage = await nouveau({ log: (...arguments_) => void journal.push(arguments_.map(String).join(" ")) })
+    const page = await montage.ouvrir("ses_a", new FaussePage({ html: FORMULAIRE }))
+    await montage.agir("ses_a", { action: "read" })
     const pannes = [
       ["elementHandle.fill: Timeout 5000ms exceeded.\nCall log:\n  - fill(\"confidentiel\")", "covered"],
       ["elementHandle.fill: Element is not attached to the DOM", "read"],
-      ["elementHandle.fill: Error: Element is not an <input>\nCall log:\n  - fill(\"confidentiel\")", "not an <input>"],
+      ["elementHandle.fill: Error: Element is not an <input>\nCall log:\n  - fill(\"confidentiel\")", "read"],
     ]
     for (const [message, attendu] of pannes) {
       page.surGeste = () => {
         throw new Error(message)
       }
-      const { statut, corps } = await agir({ action: "fill", ref: "e1", text: "confidentiel" })
+      const { statut, corps } = await montage.agir("ses_a", { action: "fill", ref: "e1", text: "confidentiel" })
       expect(statut).toBe(400)
       expect(corps.error).toContain(attendu)
-      expect(corps.error).not.toMatch(/confidentiel|Call log/)
+      expect(corps.error).not.toMatch(/confidentiel|Call log|<input>/)
     }
+    expect(journal.join("\n")).toContain("not an <input>")
+    expect(journal.join("\n")).not.toContain("confidentiel")
   })
 
   it("sans le jeton du moteur, rien ne répond", async () => {

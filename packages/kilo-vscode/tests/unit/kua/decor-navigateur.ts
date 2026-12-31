@@ -23,8 +23,16 @@ export class FauxCadre {
     this.fenetre = new Window({ url: "http://localhost:3000/" })
     this.fenetre.document.body.innerHTML = html
   }
+  /** L'élément qui porte ce cadre quand il est rangé dans un composant web, où une recherche ordinaire ne le trouve pas. */
+  element?: Element
   url = () => this.adresse
   parentFrame = () => this.parent
+  frameElement = async () => {
+    const rang = this.page().cadres.indexOf(this) - 1
+    const element = this.element ?? this.parent?.fenetre.document.querySelector(`[data-cadre="${rang}"]`)
+    if (!this.parent || !element) throw new Error("Frame has been detached.")
+    return this.page().poignee(element as Element, this.parent) // as : le DOM d'essai ne porte que des éléments HTML
+  }
   evaluate = async (fonction: Fonction, valeur?: unknown) => jouer(this.fenetre, fonction, valeur)
   evaluateHandle = async (fonction: Fonction, valeur?: unknown) => {
     const rendu = jouer(this.fenetre, fonction, valeur) as Element | null // as : la fonction rend un élément ou rien
@@ -91,10 +99,15 @@ export class FaussePage {
     },
   }
 
-  /** Le relevé, à la façon de Playwright : `- rôle "nom" [ref=e1]: valeur`, tous les cadres à la suite. */
-  ariaSnapshot = async () => {
-    if (this.releve) return this.releve()
-    return this.cadres.flatMap((cadre) => [...cadre.fenetre.document.querySelectorAll("[aria-label]")].map(ligne)).join("\n")
+  /** Le relevé, à la façon de Playwright : `- rôle "nom" [ref=e1]: valeur`, chaque cadre rangé sous son `iframe`. */
+  ariaSnapshot = async () => (this.releve ? this.releve() : this.relever(this.principal, "").join("\n"))
+  private relever(cadre: FauxCadre, retrait: string): string[] {
+    return [...cadre.fenetre.document.querySelectorAll("[aria-label]")].flatMap((element) => {
+      const rang = element.getAttribute("data-cadre")
+      const dedans = rang === null ? undefined : this.cadres[Number(rang) + 1]
+      const contenu = dedans ? this.relever(dedans, `${retrait}  `) : []
+      return [`${retrait}${ligne(element)}${contenu.length ? ":" : ""}`, ...contenu]
+    })
   }
   getByRef = (ref: string) => {
     const trouver = () => {
@@ -113,11 +126,14 @@ export class FaussePage {
   poignee(element: Element, cadre: FauxCadre) {
     const ref = element.getAttribute("data-ref") ?? undefined
     const poignee = {
+      element,
       asElement: () => poignee,
       ownerFrame: async () => cadre,
       contentFrame: async () =>
         element.tagName === "IFRAME" ? (this.cadres[Number(element.getAttribute("data-cadre")) + 1] ?? null) : null,
-      evaluate: async (fonction: Fonction, valeur?: unknown) => jouer(cadre.fenetre, fonction, element, valeur),
+      // Comme Playwright : une poignée donnée en argument arrive dans la page sous la forme de son élément.
+      evaluate: async (fonction: Fonction, valeur?: unknown) =>
+        jouer(cadre.fenetre, fonction, element, (valeur as { element?: Element } | undefined)?.element ?? valeur), // as : essai
       focus: async () => element.focus(),
       click: () => this.noter({ geste: "click", ref }),
       fill: async (texte: string) => {
