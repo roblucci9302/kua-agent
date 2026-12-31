@@ -43,6 +43,9 @@ jobs:
         kua noms des gestes : la table suit le moteur >=3
         kua noms des gestes : à l'écran >=3
         kua noms des gestes : textes restés en anglais >=4
+        kua textes anglais : frise >=4
+        kua textes anglais : objectif >=3
+        kua textes anglais : copie de travail >=5
         kua mémoire discrète >=3
         kua textes restants : lignes repliées d'une différence >=4
         kua textes restants : réponse coupée >=3
