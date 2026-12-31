@@ -548,71 +548,32 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     for (const raison of ["timeout", "disposed"]) expect(await jouer(raison, () => {})).toEqual([])
   })
 
-  /** L'utilisateur a un calcul en cours, la nôtre attend derrière, et il dit « Arrêter ». */
-  const arreteeEnAttente = async (raison = "cancelled") => {
-    const envoye = fait()
-    const main = fait()
-    const arret = new AbortController()
-    const monte = banc({
-      cellules: [cellule("long = 1"), cellule(SOURCE)],
-      noyau: (lui) => {
-        lui.enAttente(1)
-        lui.annoncer(0, { outputs: [sortie("encore là")] })
-        envoye.venu()
-        return main.attendu
-      },
-    })
-    const pendant = () => monte.demarrer(0)
-    const issue = monte.jouer({ index: 1, signal: arret.signal, pendant }).catch((cause) => cause)
-    await envoye.attendu
-    arret.abort(raison)
-    expect(await issue).toMatchObject({ code: "cancelled" })
-    monte.annoncer(0, { outputs: [sortie("encore là, et là")] })
-    expect(monte.envoyes(INTERROMPRE)).toEqual([])
-    const guets = () => monte.ecoutes.change.size + monte.ecoutes.close.size
-    return { monte, rendre: main.venu, guets }
-  }
-
-  it("arrêtée en attente : le calcul de l'utilisateur continue, puis la nôtre est interrompue dès qu'elle démarre", async () => {
-    const { monte, guets } = await arreteeEnAttente()
-    monte.finir(true, 0)
-    monte.items.unshift(cellule("neuve = 1"))
-    expect(monte.envoyes(INTERROMPRE)).toEqual([])
-    monte.demarrer(2)
-    monte.annoncer(2, { outputs: [sortie("trop tard")] })
-    expect(monte.envoyes(INTERROMPRE)).toEqual([vise(2)])
-    expect(guets()).toBe(0)
-  })
-
-  it("arrêtée en attente, partie pendant que son carnet est caché : interrompue quand il est de nouveau affiché", async () => {
-    const { monte } = await arreteeEnAttente()
-    monte.etat.visible = false
-    monte.demarrer(1)
-    expect(monte.envoyes(INTERROMPRE)).toEqual([])
-    monte.etat.visible = true
-    monte.annoncer(1, { outputs: [sortie("suite")] })
-    expect(monte.envoyes(INTERROMPRE)).toEqual([vise(1)])
-  })
-
-  it("le guet d'une cellule arrêtée en attente se retire toujours, sans rien interrompre", async () => {
-    const finie = ({ finir }: Banc) => finir(true, 1)
-    const supprimee = ({ items, vide }: Banc) => {
-      items.pop()
-      vide(0)
+  it("arrêtée en attente : ni le calcul de l'utilisateur, ni ce qu'il lance ensuite n'est interrompu, même plus tard", async () => {
+    for (const raison of ["cancelled", "timeout", "disposed"]) {
+      const envoye = fait()
+      const arret = new AbortController()
+      const monte: Banc = banc({
+        cellules: [cellule("long = 1"), cellule(SOURCE), cellule("suite = 1")],
+        noyau: (lui) => {
+          lui.enAttente(1)
+          lui.annoncer(0, { outputs: [sortie("encore là")] })
+          envoye.venu()
+          return sansFin()
+        },
+      })
+      const pendant = () => monte.demarrer(0)
+      const issue = monte.jouer({ index: 1, signal: arret.signal, pendant }).catch((cause) => cause)
+      await envoye.attendu
+      arret.abort(raison)
+      expect(await issue).toMatchObject({ code: "cancelled" })
+      expect(monte.ecoutes.change.size + monte.ecoutes.close.size).toBe(0)
+      // Il lance une autre cellule ; la sienne finit, la nôtre part, avec la sienne derrière.
+      monte.enAttente(2)
+      monte.finir(true, 0)
+      monte.demarrer(1)
+      monte.annoncer(1, { outputs: [sortie("tard")] })
+      expect(monte.envoyes(INTERROMPRE)).toEqual([])
     }
-    for (const retirer of [finie, supprimee, ({ fermer }: Banc) => fermer()]) {
-      const { monte, guets } = await arreteeEnAttente()
-      expect(guets()).toBeGreaterThan(0)
-      retirer(monte)
-      expect([guets(), monte.envoyes(INTERROMPRE)]).toEqual([0, []])
-    }
-    const rendue = await arreteeEnAttente()
-    rendue.rendre()
-    await new Promise((resolve) => setImmediate(resolve)) // la commande de l'éditeur a fini
-    rendue.monte.demarrer(1)
-    expect([rendue.guets(), rendue.monte.envoyes(INTERROMPRE)]).toEqual([0, []])
-    // Le moteur qui s'éteint ou se lasse n'a rien demandé d'arrêter : aucun guet.
-    for (const raison of ["timeout", "disposed"]) expect((await arreteeEnAttente(raison)).guets()).toBe(0)
   })
 
   it("en erreur, ou finie sans verdict, elle n'est jamais dite réussie, ni confondue avec la fois d'avant", async () => {
