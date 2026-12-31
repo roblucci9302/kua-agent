@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (reprise) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : l’autre éditeur n’a pas l’extension",
+      "attendu": "ROUGE sur « mon raccourci et mon extension sont dans Kua »",
+      "mode": "agent-reprise-raccourcis-extensions-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

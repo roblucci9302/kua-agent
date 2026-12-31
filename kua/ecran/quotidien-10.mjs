@@ -1,0 +1,136 @@
+// Gestes quotidiens, dixième série, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) :
+// agent-reprise-raccourcis-extensions. Chaque mode agit par de vrais clics et de vraies touches,
+// juge sur le disque et à l'écran, et a son témoin « -temoin », le même parcours avec une
+// chose changée, qui DOIT sortir rouge sur sa ligne et elle seule. Un geste impossible : « pas pu vérifier », jamais rouge.
+
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { EXTENSION, joignable } from "./quotidien-9.mjs";
+
+const DELAI_REPONSE_MS = 90_000;
+const DELAI_FAIT_MS = 30_000; // un fait attendu après un geste : liste, bouton, texte
+
+export const LIGNES_TEMOIN = {
+  "agent-reprise-raccourcis-extensions": ["mon raccourci et mon extension sont dans Kua"],
+};
+
+// --- Reprendre un raccourci et une extension -------------------------------------------------------------------------
+// Une touche que ni l'éditeur ni Kua n'emploient, vers un effet qui se voit : la palette de commandes.
+export const RACCOURCI = { key: "ctrl+alt+cmd+9", command: "workbench.action.showCommands" };
+const TOUCHE = { key: "9", code: "Digit9", windowsVirtualKeyCode: 57, modifiers: 7 }; // Alt, Ctrl et Cmd
+export const SOURCES = { "keybindings.json": `${JSON.stringify([RACCOURCI], null, 2)}\n` };
+const [EDITEUR, NOM] = EXTENSION.split(".");
+export const MANIFESTE = { publisher: EDITEUR, name: NOM, version: "2.25.1", engines: { vscode: "^1.0.0" } };
+export const DOSSIER_EXTENSION = `${EXTENSION}-${MANIFESTE.version}`;
+const FINI = "Reprise terminée.";
+
+export function attenduReprise(temoin) {
+  const extensions = temoin ? 0 : 1;
+  return {
+    parties: ["Raccourcis : 1", ...(temoin ? [] : ["Extensions : 1"])],
+    message: `${FINI} Réglages : 0, raccourcis : 1, extraits : 0, extensions : ${extensions}. Laissés : 0.`,
+  };
+}
+
+/** Ce que disent le fichier des raccourcis de Kua et son dossier d'extensions, toujours dans les mêmes mots. */
+export function etatReprise(raccourcis, entrees) {
+  const ecrit = !!raccourcis?.includes(RACCOURCI.key) && raccourcis.includes(RACCOURCI.command);
+  const la = entrees.some((e) => e.toLowerCase().startsWith(`${EXTENSION}-`));
+  return `raccourci : ${ecrit ? "écrit" : "absent"}, extension : ${la ? "présente" : "absente"}`;
+}
+export const REPRISE_REUSSIE = "raccourci : écrit, extension : présente";
+
+export function installerQuotidien10(banc) {
+  const { ligne, attendreCondition, attendreValeur, OUTILS_PAGE, DOC_AGENT, reprise } = banc;
+  const rouges = new Set();
+  const jugees = new Set();
+  const juge = (resultats) => (nom, attendu, obtenu, ok) => {
+    jugees.add(nom);
+    if (!ok) rouges.add(nom);
+    resultats.push(ligne(nom, attendu, obtenu, !!ok));
+    return !!ok;
+  };
+
+  // Un geste qui n'a pas pu se faire ne juge rien : ni rouge, ni vert.
+  function exiger(fait, quoi) {
+    if (!fait) throw new banc.EchecDemarrage(`pas pu vérifier : ${quoi}`);
+  }
+
+  // --- « Reprendre mes réglages » ------------------------------------------------------------------------------------
+  const PALETTE = `(() => { ${OUTILS_PAGE} const w = sel('.quick-input-widget');
+    return !!visible(w) && !!w.querySelector('input')?.value.startsWith('>'); })()`;
+  const DIALOGUE = `[...document.querySelectorAll('.monaco-dialog-box .dialog-buttons .monaco-button:not(.secondary)')].find(visible)`;
+
+  // Ma touche ; dit si la palette s'est ouverte, puis la referme.
+  async function jouerRaccourci(workbench) {
+    await workbench.evaluer("(() => { document.activeElement?.blur(); window.focus(); return true; })()");
+    for (const type of ["rawKeyDown", "keyUp"]) await workbench.envoyer("Input.dispatchKeyEvent", { type, ...TOUCHE });
+    const ouverte = await workbench.evaluer(PALETTE);
+    if (ouverte) await banc.toucher(workbench, "Escape", "Escape", 27);
+    return ouverte;
+  }
+
+  async function mesurerReprise(_client, contexte) {
+    const { etat, espace, modeAgent, options } = contexte;
+    const temoin = modeAgent.temoin;
+    const resultats = [];
+    const juger = juge(resultats);
+    const workbench = etat.client;
+    if (!temoin) exiger(await joignable(), "open-vsx.org est injoignable");
+    // Sans ce fait avant la reprise, la palette ouverte après ne prouverait rien.
+    exiger(!(await jouerRaccourci(workbench)), "ma touche ouvre déjà la palette avant la reprise");
+    const { parties, message } = attenduReprise(temoin);
+    const lance = await reprise.lancer(contexte, parties, resultats);
+    if (!lance) return resultats;
+
+    // L'éditeur peut demander de faire confiance à l'auteur de l'extension.
+    const dit = `(${reprise.EXPR_MESSAGES}).find((n) => n.texte.includes(${JSON.stringify(FINI)}))?.texte`;
+    const dialogue = () => workbench.evaluer(`(() => { ${OUTILS_PAGE} return !!(${DIALOGUE}); })()`);
+    const suite = await attendreValeur(async () => (await workbench.evaluer(dit)) ? "fini" : (await dialogue()) && "dialogue", DELAI_REPONSE_MS);
+    if (suite === "dialogue") exiger(await banc.pointer(workbench, DIALOGUE, { dansAgent: false }), "clic sur « faire confiance et installer »");
+    const obtenuDit = await attendreValeur(() => workbench.evaluer(dit), DELAI_REPONSE_MS);
+    await banc.imageDe(etat, options, "reprise");
+
+    const fichier = join(espace.profil, "User", "keybindings.json");
+    const lireEtat = () => etatReprise(existsSync(fichier) ? readFileSync(fichier, "utf8") : null, readdirSync(espace.extensions));
+    if (!temoin && lireEtat() !== REPRISE_REUSSIE) exiger(await joignable(), "open-vsx.org est devenu injoignable pendant la reprise");
+    juger("la reprise se termine et dit ce qu'elle a repris", message, obtenuDit || "rien", !!obtenuDit?.includes(message));
+    if (!obtenuDit) return resultats;
+    const obtenu = lireEtat();
+    juger(LIGNES_TEMOIN["agent-reprise-raccourcis-extensions"][0], REPRISE_REUSSIE, obtenu, obtenu === REPRISE_REUSSIE);
+    // La touche ne se juge que si le raccourci est écrit. L'éditeur relit le fichier à son rythme : la touche est rejouée.
+    if (obtenu.startsWith("raccourci : écrit")) {
+      const ouverte = !!await attendreValeur(() => jouerRaccourci(workbench), DELAI_FAIT_MS);
+      juger("la touche de mon raccourci ouvre la palette", "palette ouverte", ouverte ? "palette ouverte" : "rien", ouverte);
+    }
+    return resultats;
+  }
+
+  const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
+  for (const temoin of [false, true]) {
+    const modes = {
+      "agent-reprise-raccourcis-extensions": mesurerReprise,
+    };
+    for (const [nom, mesure] of Object.entries(modes)) {
+      const mode = temoin ? `${nom}-temoin` : nom;
+      banc.MODES.push(mode);
+      const profil = { delaiMs: banc.delaiMs, langue: "fr", temoin, moteur: SANS_ACCORD };
+      profil.preparer = reprise.preparer(true);
+      // Témoin : l'autre éditeur n'a pas l'extension.
+      profil.poser = () => reprise.poser({ sources: SOURCES, installees: temoin ? {} : { [DOSSIER_EXTENSION]: MANIFESTE } });
+      banc.MODES_AGENT[mode] = profil;
+      banc.MESURES[mode] = !temoin ? mesure : async (workbench, contexte) => {
+        rouges.clear();
+        jugees.clear();
+        const resultats = await mesure(workbench, contexte);
+        const attendues = LIGNES_TEMOIN[nom];
+        // Le témoin n'a pas atteint ce qu'il devait casser : il n'a rien jugé.
+        if (!attendues.every((l) => jugees.has(l))) throw new banc.EchecDemarrage(`pas pu vérifier : le témoin n'a pas fait son geste (${[...rouges].join(" ; ")})`);
+        // Le témoin ne prouve que si la ligne nommée, et elle seule, est en écart.
+        const prouve = attendues.every((l) => rouges.has(l)) && rouges.size === attendues.length;
+        console.log(`témoin : ${attendues.map((l) => `« ${l} »`).join(", ")} ${prouve ? "seule en écart, comme voulu" : `PAS seule en écart (${[...rouges].join(" ; ") || "rien"}) : ce témoin ne prouve rien`}`);
+        return prouve ? resultats : resultats.map(() => true);
+      };
+    }
+  }
+}

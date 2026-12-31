@@ -66,7 +66,7 @@ export function installerRepriseReglages(banc) {
   const delai = (contexte, defaut) => contexte.delaiEtapeMs ?? defaut;
 
   // Avant le lancement. `retirer` : joué par le banc à la fermeture, ne supprime que ce qui a été créé ici.
-  function poser({ env = process.env, plateforme = process.platform, maison = homedir() } = {}) {
+  function poser({ env = process.env, plateforme = process.platform, maison = homedir(), sources = SOURCES, installees = {} } = {}) {
     if (plateforme !== "darwin" || env.RUNNER_ENVIRONMENT !== "github-hosted") {
       throw panne("ce mode ne se joue que sur un Mac de GitHub Actions : il pose de faux réglages dans le vrai dossier personnel");
     }
@@ -79,13 +79,21 @@ export function installerRepriseReglages(banc) {
     }
     const cree = existsSync(editeur) ? utilisateur : editeur;
     let systeme = null;
+    // Les extensions posées : on retire le premier dossier qui n'existait pas, sinon elles seules.
+    const neuves = !Object.keys(installees).length ? []
+      : !existsSync(join(maison, ".vscode")) ? [join(maison, ".vscode")]
+        : !existsSync(extensions) ? [extensions] : Object.keys(installees).map((nom) => join(extensions, nom));
     const retirer = () => {
-      rmSync(cree, { recursive: true, force: true });
+      for (const chemin of [cree, ...neuves]) rmSync(chemin, { recursive: true, force: true });
       try { systeme?.remettre(); } catch (erreur) { console.log(`langue du système non remise (${erreur.message.split("\n")[0]})`); }
     };
     try {
       mkdirSync(join(utilisateur, "snippets"), { recursive: true });
-      for (const [nom, contenu] of Object.entries(SOURCES)) writeFileSync(join(utilisateur, nom), contenu, { flag: "wx" });
+      for (const [nom, contenu] of Object.entries(sources)) writeFileSync(join(utilisateur, nom), contenu, { flag: "wx" });
+      for (const [nom, manifeste] of Object.entries(installees)) {
+        mkdirSync(join(extensions, nom), { recursive: true });
+        writeFileSync(join(extensions, nom, "package.json"), JSON.stringify(manifeste), { flag: "wx" });
+      }
       // Le titre de la commande suit la langue de l'éditeur, qui suit celle du système.
       systeme = banc.langueDuSysteme();
       systeme.regler("fr-FR");
@@ -263,5 +271,5 @@ export function installerRepriseReglages(banc) {
     banc.MODES_AGENT[nom] = modeAgent;
     banc.MESURES[nom] = (_client, contexte) => parcours(contexte, variante);
   }
-  return { parcours, poser };
+  return { parcours, poser, preparer, lancer, EXPR_MESSAGES };
 }

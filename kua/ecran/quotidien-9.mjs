@@ -63,7 +63,7 @@ export const EXTENSION = "dracula-theme.theme-dracula";
 export const RECHERCHE = `@id:${EXTENSION}`;
 const FICHE = `https://open-vsx.org/api/${EXTENSION.replace(".", "/")}`;
 const DELAI_RESEAU_MS = 20_000;
-const joignable = () => fetch(FICHE, { signal: AbortSignal.timeout(DELAI_RESEAU_MS) }).then((r) => r.ok, () => false);
+export const joignable = () => fetch(FICHE, { signal: AbortSignal.timeout(DELAI_RESEAU_MS) }).then((r) => r.ok, () => false);
 
 /** Ce que disent le dossier des extensions et la rangée du panneau, toujours dans les mêmes mots. */
 export function etatExtension(entrees, rangee) {

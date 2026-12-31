@@ -204,6 +204,7 @@ import { installerQuotidien6 } from "./quotidien-6.mjs";
 import { installerQuotidien7 } from "./quotidien-7.mjs";
 import { installerQuotidien8 } from "./quotidien-8.mjs";
 import { installerQuotidien9 } from "./quotidien-9.mjs";
+import { installerQuotidien10 } from "./quotidien-10.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5621,10 +5622,16 @@ export const { jugerFamille: jugerRefusFamille } = installerRefusFamille({
 });
 
 // --- Reprendre les réglages d'un autre éditeur (reprise-reglages.mjs) : agent-reprise-reglages -----------------------
-installerRepriseReglages({
+const repriseReglages = installerRepriseReglages({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, OUTILS_PAGE, langueDuSysteme,
   panne: (message) => new EchecDemarrage(message),
   ligne, attendreCondition, imageDe,
+});
+
+// --- Gestes quotidiens, dixième série (quotidien-10.mjs) -------------------------------------------------------------
+installerQuotidien10({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, reprise: repriseReglages,
+  ligne, attendreCondition, attendreValeur, pointer, toucher, imageDe, EchecDemarrage, OUTILS_PAGE,
 });
 
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------
