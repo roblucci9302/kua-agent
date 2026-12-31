@@ -661,6 +661,8 @@ export class BrowserBroker {
       await this.start()
       // kua_change start: la demande de port vit le temps de cet appel, réussi ou non
       const current = this.require(sessionId, undefined, projectId)
+      if (typeof current.context.newCDPSession !== "function")
+        throw new Error("Browser developer tools are unavailable for this browser session")
       this.debuggers++
       const entry = await this.debuggable(current).finally(() => {
         this.debuggers--
