@@ -180,3 +180,8 @@ export function fermerPlans(cle: object) {
 }
 
 export const guetteursDePlans = (cle: object) => panneaux.get(cle)?.size ?? 0
+
+// Branche rouge seulement : l'ancien comportement sous les nouveaux noms.
+export const enregistrerPlan = (cle: object, _: string | undefined, documents: readonly Document[]) =>
+  enregistrerPlans(cle, documents)
+export async function modifierPlan(_: object, __: Demandeur) {}
