@@ -11,6 +11,7 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import { EffectFlock } from "@opencode-ai/core/util/effect-flock"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { Git } from "@/git"
+import { GoalLink } from "@/kilocode/session/goal/link"
 import { Wakeup } from "@/kilocode/wakeup"
 import { SessionID } from "@/session/schema"
 import { Storage } from "@/storage/storage"
@@ -77,6 +78,22 @@ describe("kua réveil dans le bac", () => {
         expect(fiches(monde, "cron")).toEqual([`${tache.id}.json`])
         expect((yield* reveils.cronCancel(tache.id, sessionID))?.id).toBe(tache.id)
         expect(fiches(monde, "cron")).toEqual([])
+      }),
+    )
+  })
+
+  test("une mission finie depuis le bac n'en laisse aucun", async () => {
+    const monde = creerMonde()
+    await depuisUnOutil(monde, (reveils) =>
+      Effect.gen(function* () {
+        const ici = { sessionID, directory: monde.projet, prompt: "Reprends" }
+        yield* reveils.schedule({ ...ici, delay: "1h" })
+        yield* reveils.schedule({ ...ici, delay: "2h" })
+        yield* reveils.cronCreate({ ...ici, cron: "0 9 * * *" })
+        // Ce que fait la mission quand elle se termine (GoalLink.cleanup).
+        yield* GoalLink.cleanup(sessionID)
+        expect([...fiches(monde, "wakeup"), ...fiches(monde, "cron")]).toEqual([])
+        expect(yield* reveils.list({ sessionID })).toEqual([])
       }),
     )
   })

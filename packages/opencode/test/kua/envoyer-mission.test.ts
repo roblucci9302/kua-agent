@@ -172,4 +172,25 @@ describe("kua envoyer maintenant, mission", () => {
     }),
     60000,
   )
+
+  it.instance(
+    "un agent envoyé, coupé par mon message, ne met pas la mission en échec non plus",
+    Effect.gen(function* () {
+      const { llm, sessions, session, lancer, ecrire } = yield* monde()
+      yield* llm.push(
+        reply().tool("task", { description: "Aide", prompt: "AIDE", subagent_type: "general" }),
+        reply().tool("bash", { command: "echo aide", description: "aide" }),
+        reply().text("REPONSE_A_MON_MESSAGE").stop(),
+        reply().tool("goal_report", { status: "complete", reason: "Tout est fait." }),
+        reply().text("Fin").stop(),
+      )
+      yield* lancer
+      const { id, humain } = yield* ecrire
+
+      expect(yield* envoyerMaintenant(session.id, id)).toBe(true)
+      yield* awaitWithTimeout(Fiber.join(humain), "mon message n'a pas de réponse", DELAI)
+      expect((yield* arretDe(sessions, session.id)).status).toBe("complete")
+    }),
+    60000,
+  )
 })
