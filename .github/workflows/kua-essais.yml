@@ -47,7 +47,10 @@ jobs:
         kua textes anglais : frise >=4
         kua textes anglais : objectif >=5
         kua textes anglais : copie de travail >=5
-        kua demande de fusion >=16
+        kua demande de fusion : la consigne >=4
+        kua demande de fusion : l'envoi >=4
+        kua demande de fusion : le menu >=4
+        kua demande de fusion : les textes >=4
         kua mémoire discrète >=3
         kua textes restants : lignes repliées d'une différence >=4
         kua textes restants : réponse coupée >=3
