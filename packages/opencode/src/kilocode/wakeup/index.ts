@@ -558,7 +558,7 @@ export namespace Wakeup {
       // them (D11). Clearing the wait record first in the goal's cleanup path
       // makes the cancel notify above a no-op during teardown. The disposer
       // drops the handler on teardown so a rebuilt layer does not stack one.
-      const unregisterCleanup = GoalLink.registerCleanup((id) => cancelSession(id))
+      const unregisterCleanup = GoalLink.registerCleanup((id) => horsDuBac(cancelSession(id))) // kua_change: a goal may end in the box of the tool that started it
       yield* Effect.addFinalizer(() => Effect.sync(unregisterCleanup))
 
       const adopt = Effect.fn("Wakeup.adopt")(function* (directory: string) {
@@ -598,7 +598,7 @@ export namespace Wakeup {
         pending,
         scheduled,
         cancel: (id, sessionID) => horsDuBac(cancel(id, sessionID)),
-        cancelSession,
+        cancelSession: (sessionID, options) => horsDuBac(cancelSession(sessionID, options)),
         adopt,
         cronCreate: (input) => horsDuBac(cronCreate(input)),
         cronList,

@@ -25,7 +25,7 @@ import { SessionDrain } from "../drain"
 import { KiloSessionPrompt } from "../prompt"
 import { KiloSessionPromptQueue } from "../prompt-queue"
 import { isRecord } from "@/util/record"
-import { coupe, remplacee } from "@/kua/envoi-marque" // kua_change: « Envoyer maintenant »
+import { coupe } from "@/kua/envoi-marque" // kua_change: « Envoyer maintenant »
 
 export namespace Goal {
   export type Action = "start" | "resume"
@@ -121,7 +121,7 @@ export namespace Goal {
         return { ...input, messageID }
       },
       fail: () => {
-        if (open && current()) errored = true
+        if (open && current() && !coupe(id, parent)) errored = true // kua_change: see update
       },
     }
     GoalPolicy.track(parent, owner)
@@ -132,8 +132,9 @@ export namespace Goal {
       if (!isRecord(data) || typeof data.sessionID !== "string") return
       const state = owned.get(SessionID.make(data.sessionID))
       if (!state) return
-      // kua_change: what « Envoyer maintenant » cuts short is neither a refusal nor a failure of this turn
-      if (remplacee(id)) return
+      // kua_change: from the click on « Envoyer maintenant », this turn and its subagents are only being cut short: the
+      // goal judges what came before
+      if (coupe(id, parent)) return
       const base = KiloSessionPromptQueue.active(SessionID.make(data.sessionID))
       const active = base && state.bases.has(base)
       if (matches(event, Permission.Event.Replied)) {
