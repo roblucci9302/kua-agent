@@ -54,6 +54,8 @@ jobs:
         kua mémoire discrète >=3
         kua textes restants : lignes repliées d'une différence >=4
         kua textes restants : réponse coupée >=3
+        kua navigateur : les gestes >=24
+        kua navigateur : d'office >=9
         kua textes manifeste livré >=8
         kua modeles du serveur >=17
         kua acces du moteur >=14
@@ -318,6 +320,7 @@ jobs:
         ./test/kua/envoyer-maintenant.test.ts
         ./test/kua/envoyer-mission.test.ts
         ./test/kua/plan-modifie.test.ts
+        ./test/kua/navigateur-agir.test.ts
         ./test/agent/agent.test.ts
         ./test/agent/plan-mode-subagent-bypass.test.ts
         ./test/permission/next.test.ts
@@ -358,7 +361,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "174"
+      FICHIERS_MOTEUR_ATTENDUS: "175"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -438,6 +441,7 @@ jobs:
         kua tâche répétée de l'agent >=5
         kua réveil dans le bac >=3
         kua plan modifié >=14
+        kua navigateur : l'outil >=18
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts
