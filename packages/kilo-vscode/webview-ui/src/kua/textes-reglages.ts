@@ -40,13 +40,13 @@ export const REGLAGES: Record<Langue, Record<string, string>> = {
       websearch: "Recherche sur le web",
       webfetch: "Lire une page web",
       browser_open: "Ouvrir dans le navigateur intégré",
-      browser_act: "Se servir de la page ouverte",
+      browser_act: "Page du navigateur intégré",
       doom_loop: "Actions répétées",
     }),
     "settings.autoApprove.tool.browser_act":
-      "Lire la page du navigateur intégré, cliquer et remplir des champs. Ce niveau vaut pour les sites publics et, si tu le changes, pour tes applications locales aussi, libres d'origine.",
+      "Lire la page d'un site public. Cliquer et remplir des champs n'est possible que sur tes applications locales, libres d'origine ; si tu changes ce niveau, il vaut pour elles aussi. Un site public se lit seulement.",
     "settings.permissions.tool.browser_act.description":
-      "Lire la page ouverte dans le navigateur intégré, y cliquer et remplir des champs. Sur un site public, les mots de passe et les paiements restent refusés.",
+      "Lire la page ouverte dans le navigateur intégré. Cliquer et remplir des champs : sur une application locale seulement.",
     "settings.autoApprove.description":
       "Définis comment les outils sont autorisés à s'exécuter. La plupart des outils sont sur « Autoriser » par défaut. « Actions répétées » et « Dossiers hors du projet » sont sur « Demander » par défaut.",
     "settings.aboutKiloCode.cliServer": "Moteur de Kua",
@@ -120,13 +120,13 @@ export const REGLAGES: Record<Langue, Record<string, string>> = {
       websearch: "Websearch",
       webfetch: "Webfetch",
       browser_open: "Browser Open",
-      browser_act: "Use the open page",
+      browser_act: "Integrated Browser page",
       doom_loop: "Doom Loop",
     }),
     "settings.autoApprove.tool.browser_act":
-      "Read the page in the Integrated Browser, click and fill in fields. This level applies to public sites and, if you change it, to your local applications too, which are free by default.",
+      "Read the page of a public site. Clicking and filling in fields only works on your local applications, which are free by default; if you change this level, it applies to them too.",
     "settings.permissions.tool.browser_act.description":
-      "Read the page open in the Integrated Browser, click in it and fill in fields. On a public site, passwords and payments stay refused.",
+      "Read the page open in the Integrated Browser. Clicking and filling in fields: on a local application only.",
     "settings.autoApprove.description":
       "Set how tools are allowed to run. Most tools default to Allow. Doom Loop and External Directory default to Ask.",
     "settings.aboutKiloCode.cliServer": "Kua engine",

@@ -1230,6 +1230,7 @@ export class BrowserBroker {
         get tombee() {
           return entry.dead === true
         },
+        noter: (detail: string) => this.opts.log("Browser action failed", detail),
         photographier: (mask: Locator[]) =>
           this.cast(entry).exclusive(() => entry.page.screenshot({ type: "jpeg", quality: 70, mask })),
       }

@@ -57,12 +57,17 @@ const echec = (output: string, action?: string) => ({
   metadata: { status: "error", action, errors: 0 } satisfies Meta,
 })
 
-/** Le motif d'accord de ce site ; rien si ce n'est pas l'adresse d'un site que le navigateur intégré peut ouvrir. */
+const LECTURE = "This is a public site: you can only read it. The user can do this action themselves in the Integrated Browser."
+
+/**
+ * Le motif d'accord de ce site ; rien si ce n'est pas l'adresse d'un site que le navigateur intégré peut ouvrir. Un site
+ * public ne s'accorde que pour lire (`read:`) : un « toujours » donné aujourd'hui n'autorisera jamais un geste.
+ */
 function motif(origine: string): string | undefined {
   const url = URL.parse(origine)
   // `*` et `?` sont permis dans un nom de site, et vaudraient « tous » dans une règle d'accord.
   if (!url || url.origin !== origine || /[*?\s]/.test(origine)) return undefined
-  if (url.protocol === "https:") return `act:${origine}`
+  if (url.protocol === "https:") return `read:${origine}`
   return url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname) ? "act:local" : undefined
 }
 
@@ -131,6 +136,7 @@ export const BrowserActTool = Tool.define<typeof Parameters, Meta, HttpClient.Ht
           const accord = motif(lieu.origin)
           if (!accord || lieu.local !== (accord === "act:local"))
             return echec("The Integrated Browser is not on a web page that can be used. Open one with browser_open.", action)
+          if (action !== "read" && !lieu.local) return echec(LECTURE, action)
 
           // Hors de toute reprise d'erreur : un refus de l'utilisateur arrête l'agent, comme pour les autres outils.
           yield* ctx.ask({

@@ -210,7 +210,7 @@ const ACCORDS: Record<Langue, Record<string, string>> = {
     "kua.accord.corriger": "Corriger la mémoire du projet",
     "kua.accord.oublier": "Effacer de la mémoire du projet",
     "kua.accord.conversation": "Lire une conversation d'un autre dossier",
-    "kua.accord.agirPage": "Lire la page et s'en servir :",
+    "kua.accord.lirePage": "Lire la page de ce site :",
     "kua.accord.agirLocal": "Lire ton application locale et s'en servir",
   },
   en: {
@@ -233,7 +233,7 @@ const ACCORDS: Record<Langue, Record<string, string>> = {
     "kua.accord.corriger": "Correct the project memory",
     "kua.accord.oublier": "Remove from the project memory",
     "kua.accord.conversation": "Read a conversation from another folder",
-    "kua.accord.agirPage": "Read and use the page:",
+    "kua.accord.lirePage": "Read the page of this site:",
     "kua.accord.agirLocal": "Read and use your local application",
   },
 }

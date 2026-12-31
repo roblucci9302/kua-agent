@@ -20,7 +20,7 @@ export const NOMS_OUTILS: Readonly<Record<string, readonly [string, string]>> = 
   agent_manager_models: ["Voir les modèles d'IA", "See AI models"],
   agent_manager: ["Piloter d'autres agents", "Manage other agents"],
   browser_open: ["Ouvrir une page dans le navigateur", "Open a page in the browser"],
-  browser_act: ["Se servir de la page ouverte", "Use the open page"],
+  browser_act: ["Page du navigateur intégré", "Integrated Browser page"],
   generate_image: ["Créer une image", "Create an image"],
   notify_user: ["Te prévenir", "Notify you"],
   open_plan: ["Ouvrir le plan", "Open the plan"],
