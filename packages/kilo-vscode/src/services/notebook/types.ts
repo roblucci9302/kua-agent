@@ -73,8 +73,9 @@ export interface NotebookExecuteResult {
   index: number
   // kua_change: start - without a verdict of the kernel the outcome is unknown, and why; what became of the file
   status: "success" | "error" | "unknown"
-  reason?: "not_started" | "still_running" | "closed" | "changed" | "no_verdict"
+  reason?: "not_started" | "abandoned" | "still_running" | "closed" | "changed" | "no_verdict"
   save?: NotebookEditResult["save"]
+  formatted?: boolean // a setting of the user formatted the cell right before it ran
   // kua_change: end
   outputs: NotebookOutput[]
   truncated?: boolean
