@@ -34,6 +34,16 @@ export const etatReleve = (releve) => Object.entries(ELEMENTS)
   .map(([quoi, [role, nom]]) => `${quoi} : ${oui(repere(releve, role, nom))}`).join(", ");
 export const RELEVE_ENTIER = "champ : oui, liste : oui, bouton : oui";
 
+/** Ce que le fil dit des gestes : leurs noms et le bouton visé, sans réglage brut. « entiers », ou ce qui cloche. */
+export const NOMS = ["Lire la page", "Remplir un champ", "Choisir dans une liste", "Cliquer", ELEMENTS.bouton[1]];
+export function nomsDesGestes(texte) {
+  const manquent = NOMS.filter((nom) => !texte.includes(nom));
+  if (manquent.length) return `il manque : ${manquent.join(", ")}`;
+  return /\b(?:action|ref|text)=/.test(texte) ? "un réglage brut paraît" : "entiers";
+}
+/** La largeur en dessous de laquelle une conversation ne se lit plus (webview-ui/src/kua/largeurs-gestionnaire.ts). */
+export const LARGEUR_LISIBLE = 320;
+
 /** Les résultats d'outils que porte la demande la plus complète, un par geste. */
 export const resultatsDOutils = (requetes) => requetes
   .map((r) => (r.corps?.messages ?? []).filter((m) => m.role === "tool").map((m) => textesRecus({ corps: { messages: [m] } })))
@@ -121,6 +131,11 @@ export function installerQuotidien13(banc) {
     const ecran = `image : ${oui(peinte)}, adresse de ma page : ${oui(adresse)}`;
     juger("le navigateur est à l'écran avec ma page", "image : oui, adresse de ma page : oui", ecran, peinte && adresse);
     juger("la réponse paraît", `« ${FIN} »`, fini ? `« ${FIN} »` : "absente", fini);
+    const noms = nomsDesGestes(String(await panneau.evaluer(dans(`d.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.textContent ?? ''`)) || ""));
+    juger("chaque geste porte son nom dans le fil", "entiers", noms, noms === "entiers");
+    const largeur = Math.round(Number(await panneau.evaluer(dans(`d.querySelector('.am-chat-wrapper')?.getBoundingClientRect().width ?? 0`))) || 0);
+    exiger(largeur > 0, "la colonne de la conversation est introuvable");
+    juger("la conversation reste lisible à côté du navigateur", `${LARGEUR_LISIBLE} points au moins`, `${largeur} points`, largeur >= LARGEUR_LISIBLE);
     await banc.releverTextes(panneau, "essai de l'application dans le fil", SELECTEUR_FIL);
     await banc.imageDe(etat, options, "navigateur");
     return resultats;

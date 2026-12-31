@@ -65,6 +65,16 @@ test("les repères se lisent au rôle et au nom", () => {
   assert.equal(q13.repere('- textbox "Prénom"\n- button "Saluer" [ref=e6]', "textbox", "Prénom"), undefined);
 });
 
+test("les gestes se jugent à leurs noms, sans réglage brut", () => {
+  const bon = "Lire la page Remplir un champ Prénom Choisir dans une liste Ville Cliquer Saluer";
+  assert.equal(q13.nomsDesGestes(bon), "entiers");
+  assert.equal(q13.nomsDesGestes(bon.replace("Cliquer", "")), "il manque : Cliquer");
+  assert.equal(q13.nomsDesGestes(`${bon} action=click`), "un réglage brut paraît");
+  assert.match(q13.nomsDesGestes(""), /^il manque/);
+  const seuil = lire("..", "..", "..", "packages", "kilo-vscode", "webview-ui", "src", "kua", "largeurs-gestionnaire.ts");
+  assert.ok(seuil.includes(`LARGEUR_CONVERSATION = ${q13.LARGEUR_LISIBLE}`));
+});
+
 test("les résultats d'outils sont ceux de la demande la plus complète, un par geste", () => {
   const demande = (...retours) => ({ corps: { messages: [{ role: "user", content: "x" }, ...retours.map((content) => ({ role: "tool", content }))] } });
   assert.deepEqual(q13.resultatsDOutils([demande("a"), demande("a", [{ type: "text", text: "b" }]), demande()]), ["a", "b"]);
