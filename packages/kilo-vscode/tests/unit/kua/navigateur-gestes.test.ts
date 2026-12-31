@@ -386,6 +386,14 @@ describe("kua navigateur : les gestes", () => {
     expect((await agir({ action: "read" })).corps.errors).toEqual([])
   })
 
+  it("sur un site public, les erreurs de console ne sortent pas : elles peuvent venir d'un autre site", async () => {
+    const { page, agir } = await lue({ html: FORMULAIRE }, SITE)
+    page.erreur("écrite par un cadre")
+    const { statut, corps } = await agir({ action: "read" })
+    expect(statut).toBe(200)
+    expect(corps.errors).toEqual([])
+  })
+
   it("un clic qui emmène sur un autre site ne rend rien de son contenu", async () => {
     const { page, agir } = await lue({ html: FORMULAIRE })
     page.surGeste = () => {
