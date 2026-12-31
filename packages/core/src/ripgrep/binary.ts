@@ -97,6 +97,11 @@ export namespace RipgrepBinary {
             const system = yield* Effect.sync(() => (process.platform === "win32" ? undefined : which("rg")))
             if (system && (yield* fs.isFile(system).pipe(Effect.orDie))) return system
 
+            // kua_change start: Kua livre `rg` à côté du moteur ; lancé à la main, il ne le télécharge pas
+            const livre = path.join(path.dirname(process.execPath), `rg${process.platform === "win32" ? ".exe" : ""}`)
+            if (yield* fs.isFile(livre).pipe(Effect.orDie)) return livre
+            // kua_change end
+
             const target = path.join(Global.Path.bin, `rg${process.platform === "win32" ? ".exe" : ""}`)
             if (yield* fs.isFile(target).pipe(Effect.orDie)) return target
 

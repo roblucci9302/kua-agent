@@ -22,7 +22,6 @@ import {
   DebugCommand,
   ExportCommand,
   GenerateCommand,
-  GithubCommand,
   ImportCommand,
   McpCommand,
   ModelsCommand,
@@ -34,9 +33,9 @@ import {
   SessionCommand,
   StatsCommand,
   UninstallCommand,
-  UpgradeCommand,
   waitForLazyCommands,
 } from "@/kilocode/cli/lazy-commands"
+import { GithubCommand, UpgradeCommand } from "@/kua/commandes-absentes" // kua_change: services de l'amont
 // kilocode_change end
 
 const args = hideBin(process.argv)

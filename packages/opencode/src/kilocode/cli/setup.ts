@@ -7,7 +7,6 @@ import { createHelpCommand } from "@/kilocode/help-command"
 import { hasLazyCommandSelection } from "@/kilocode/cli/lazy-commands"
 import {
   AutoCommand,
-  CloudCommand,
   ConfigCLICommand,
   DaemonCommand,
   DevAliasCommand,
@@ -19,6 +18,7 @@ import {
   RollCallCommand,
   WorktreeCommand,
 } from "@/kilocode/cli/lazy-kilo-commands"
+import { CloudCommand } from "@/kua/commandes-absentes" // kua_change: services de l'amont
 
 const log = Log.create({ service: "kilocode.cli" })
 

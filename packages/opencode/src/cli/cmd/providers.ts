@@ -5,6 +5,7 @@ import { CliError, effectCmd, fail } from "../effect-cmd"
 import { UI } from "../ui"
 import * as Prompt from "../effect/prompt"
 import { ModelsDev } from "@opencode-ai/core/models-dev"
+import { Flag } from "@opencode-ai/core/flag/flag" // kua_change
 
 import { map, pipe, sortBy, values } from "remeda"
 import path from "path"
@@ -357,7 +358,7 @@ export const ProvidersLoginCommand = effectCmd({
     const cfgSvc = yield* Config.Service
     const pluginSvc = yield* Plugin.Service
     const modelsDev = yield* ModelsDev.Service
-    yield* Effect.ignore(modelsDev.refresh(true))
+    if (!Flag.KILO_DISABLE_MODELS_FETCH) yield* Effect.ignore(modelsDev.refresh(true)) // kua_change: liste livrée avec Kua
 
     const config = yield* cfgSvc.get()
 

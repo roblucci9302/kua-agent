@@ -118,10 +118,10 @@ Ajouté :
   `src/kilocode/session-export/worker.ts`, `src/kilocode/indexing-worker.ts`. Ni `KILO_CONFIG_CONTENT` ni fournisseur
   n'est touché : à la main, ceux de l'utilisateur restent, par les SDK livrés seulement. Trois listes tenues égales : ce
   module, `coupures.ts`, `kua/banc-public/coupures.json`. Essais : « kua coupures du moteur ».
-  Restent joints, sur demande expresse de l'utilisateur : `kua github` (`src/cli/cmd/github.handler.ts`), `kua cloud`
-  (`src/kilocode/cloud/origin.ts`), `kua models --refresh` (`packages/core/src/models-dev.ts`), `kua upgrade`
-  (`src/installation/index.ts`). À la main encore, sans `rg` dans le PATH, une recherche de l'agent le télécharge de
-  github.com (`packages/core/src/ripgrep/binary.ts`) : l'extension, elle, ajoute au PATH celui qui est livré.
+  Ce que ces variables ne couvrent pas est retiré : `src/kua/commandes-absentes.ts` remplace `upgrade`, `cloud` et `github`
+  (`src/index.ts`, `src/kilocode/cli/setup.ts`, `src/kilocode/commands.ts`), qui répondent « is not part of Kua » ;
+  `models --refresh` et `auth login` ne rechargent plus models.dev (`src/cli/cmd/models.ts`, `providers.ts`) ; `rg` est pris
+  à côté du moteur avant tout téléchargement (`packages/core/src/ripgrep/binary.ts`).
   Ne marchent plus, par choix : les outils de Kilo qui visent un serveur local de Kilo par ces variables
   (`script/dev-local.ts`, `packages/kilo-e2e`, essais « RealCli » de `packages/kilo-jetbrains`), que Kua n'utilise pas.
 - `.github/workflows/kua-observer-reseau.yml` et `kua/observer/` : sur un Mac de GitHub, qui joint quoi pendant une
