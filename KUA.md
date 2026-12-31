@@ -112,10 +112,25 @@ Ajouté :
   `BUN_CONFIG_VERBOSE_FETCH` sont retirées, et un serveur sur cette machine est joint sans proxy (`NO_PROXY`). Raison de
   chaque coupure : en-tête du fichier. Ses essais :
   `packages/kilo-vscode/tests/unit/kua/coupures.test.ts`.
+- `packages/opencode/src/kua/coupures-moteur.ts` (voie stricte) : le moteur pose lui-même les mêmes interrupteurs et les
+  mêmes adresses coupées, une variable contraire écrasée, même lancé à la main (`…/bin/kua run`). Premier import
+  (`kua_change`) de ses quatre programmes construits : `src/index.ts`, `src/cli/tui/worker.ts`,
+  `src/kilocode/session-export/worker.ts`, `src/kilocode/indexing-worker.ts`. Ni `KILO_CONFIG_CONTENT` ni fournisseur
+  n'est touché : à la main, ceux de l'utilisateur restent, par les SDK livrés seulement. Trois listes tenues égales : ce
+  module, `coupures.ts`, `kua/banc-public/coupures.json`. Essais : « kua coupures du moteur ».
+  Restent joints, sur demande expresse de l'utilisateur : `kua github` (`src/cli/cmd/github.handler.ts`), `kua cloud`
+  (`src/kilocode/cloud/origin.ts`), `kua models --refresh` (`packages/core/src/models-dev.ts`), `kua upgrade`
+  (`src/installation/index.ts`). À la main encore, sans `rg` dans le PATH, une recherche de l'agent le télécharge de
+  github.com (`packages/core/src/ripgrep/binary.ts`) : l'extension, elle, ajoute au PATH celui qui est livré.
+  Ne marchent plus, par choix : les outils de Kilo qui visent un serveur local de Kilo par ces variables
+  (`script/dev-local.ts`, `packages/kilo-e2e`, essais « RealCli » de `packages/kilo-jetbrains`), que Kua n'utilise pas.
 - `.github/workflows/kua-observer-reseau.yml` et `kua/observer/` : sur un Mac de GitHub, qui joint quoi pendant une
   séance type de Kua (application d'un run de `kua-assembler.yml`). `seance.mjs` la joue avec les outils du banc
   `kua/ecran/mesurer-coque.mjs` : profil jetable, passerelle locale de `kua/passerelle/`, faux modèle `faux_modele.py`
   derrière elle, connexion d'une personne invitée, une demande, fermeture ; Kua n'a aucun réglage propre à l'outil.
+  Puis, capture ouverte, `moteur-a-la-main.mjs` lance le moteur de l'application par son chemin complet, sans aucune
+  coupure dans son environnement : il doit répondre et avoir été relevé comme programme de Kua (`moteur_a_la_main`).
+  L'étape « Verdict » écrit alors `(pass) kua moteur lancé à la main > …`, et `(fail) …` dans tout autre cas.
   `observer.sh` capture sur `pktap` (chaque paquet porte son programme), entre deux sentinelles (un `curl` vers
   `example.org`, qui doit paraître dans la capture avec son pid) ; `echantillonneur.py` relève les programmes et dit
   lesquels sont à Kua : l'arbre de processus, la variable jetable de la séance dans l'environnement (un orphelin passé
@@ -139,7 +154,7 @@ Ajouté :
   Aucune clé : un vrai modèle se joue par `kua-vrai-modele.yml` (plus bas).
   `faux_modele.py` note l'empreinte de l'autorisation reçue ; `--usage-sur-demande` (essais de la
   passerelle) ne rend l'usage d'un flux que s'il est demandé.
-  Essais sans réseau : `kua/observer/essais/test_*.py` (aussi dans `kua-essais.yml`).
+  Essais sans réseau : `kua/observer/essais/` (aussi dans `kua-essais.yml`).
 - `.github/workflows/kua-ecran.yml` et `kua/ecran/` : ouvre l'application d'un run de
   `kua-assembler.yml` sur un Mac de GitHub, joue un scénario de deux à cinq parcours du banc
   `mesurer-coque.mjs` (passerelle locale de `kua/passerelle/`, faux modèle de `kua/observer/` à la place du

@@ -1,3 +1,4 @@
+import "@/kua/coupures-moteur" // kua_change: en premier, avant qu'un module ne fige ses adresses
 import type { CodeIndexManager } from "@kilocode/kilo-indexing/engine"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { format } from "node:util"
