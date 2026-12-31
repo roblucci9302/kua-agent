@@ -675,6 +675,8 @@ export async function preparerMoteur(espace, etat, profil) {
     ...(profil.fuseau ? { TZ: profil.fuseau } : {}),
     // Comme observer.sh : VS Code ne relit pas l'environnement du shell de connexion, qui rendrait ce qu'on a retiré.
     VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1",
+    // Ce qu'un mode place devant (le faux « gh » de quotidien-10.mjs), calculé sur l'environnement ci-dessus.
+    ...profil.environnement?.(env),
   };
 }
 
@@ -5445,7 +5447,7 @@ installerQuotidien7({
 });
 
 // --- Gestes quotidiens, huitième série (quotidien-8.mjs) -------------------------------------------------------------
-installerQuotidien8({
+const copiesDeTravail = installerQuotidien8({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_COMPOSEUR,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, toucher, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
   ouvrirGestionnaire, cliquerDansLePanneau, etatDuGestionnaire,
@@ -5630,8 +5632,9 @@ const repriseReglages = installerRepriseReglages({
 
 // --- Gestes quotidiens, dixième série (quotidien-10.mjs) -------------------------------------------------------------
 installerQuotidien10({
-  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, reprise: repriseReglages,
-  ligne, attendreCondition, attendreValeur, pointer, toucher, imageDe, EchecDemarrage, OUTILS_PAGE,
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, reprise: repriseReglages, copies: copiesDeTravail,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, ouvrirGestionnaire, cliquerDansLePanneau, pointer, toucher,
+  imageDe, releverTextes, EchecDemarrage, OUTILS_PAGE, DOC_AGENT,
 });
 
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------

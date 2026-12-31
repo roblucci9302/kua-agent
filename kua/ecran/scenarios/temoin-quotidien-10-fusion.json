@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (fusion) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : GitHub accepte et garde l’ancien état",
+      "attendu": "ROUGE sur « le geste arrive chez GitHub, et l’écran montre le nouvel état »",
+      "mode": "agent-demande-de-fusion-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

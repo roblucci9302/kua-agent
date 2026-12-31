@@ -1,8 +1,10 @@
-// Gestes quotidiens, dixième série : ce qui se juge sans Kua. Les modes et leurs témoins, le décor de la reprise, les scénarios. Usage : node --test kua/ecran/essais/quotidien-10.test.mjs
+// Gestes quotidiens, dixième série : ce qui se juge sans Kua. Les modes et leurs témoins, le décor de la reprise, le faux
+// `gh` et la façon de le placer devant, les scénarios. Usage : node --test kua/ecran/essais/quotidien-10.test.mjs
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -11,7 +13,7 @@ import * as q10 from "../quotidien-10.mjs";
 import { EXTENSION } from "../quotidien-9.mjs";
 import { installerRepriseReglages } from "../reprise-reglages.mjs";
 
-const NOMS = ["agent-reprise-raccourcis-extensions"];
+const NOMS = ["agent-reprise-raccourcis-extensions", "agent-demande-de-fusion"];
 const ICI = dirname(fileURLToPath(import.meta.url));
 const lire = (...chemin) => readFileSync(join(...chemin), "utf8");
 const modes = (nom) => JSON.parse(lire(ICI, "..", "scenarios", `${nom}.json`)).etapes.map((e) => e.mode);
@@ -71,6 +73,100 @@ test("quotidien 10 : le décor pose l'extension et ne retire que ce qu'il a cré
   }
 });
 
+// --- Le faux `gh` ----------------------------------------------------------------------------------------------------
+function monter(t) {
+  const racine = jetable(t);
+  const depot = join(racine, "projet");
+  mkdirSync(depot);
+  const git = (...args) => execFileSync("git", ["-C", depot, ...args], { encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "copie");
+  git("-c", "user.email=banc@exemple.invalid", "-c", "user.name=Banc", "commit", "-q", "--allow-empty", "-m", "x");
+  const faux = q10.poserFauxGh(racine);
+  const gh = (...args) => spawnSync(join(faux.bin, "gh"), args, { cwd: depot, encoding: "utf8" });
+  const tete = git("rev-parse", "HEAD");
+  return { racine, faux, gh, tete };
+}
+const DEPOT_GITHUB = "banc/projet";
+const fusion = (tete) => ["pr", "merge", q10.DEMANDE.url, "--squash", "--match-head-commit", tete];
+
+test("faux gh : sans demande déclarée il n'en trouve aucune, puis il la rend, la fusionne et le dit", (t) => {
+  const { faux, gh, tete } = monter(t);
+  assert.match(gh("--version").stdout, /^gh version /);
+  const aucune = gh("pr", "view", "copie", "--json", "number");
+  assert.equal(aucune.status, 1);
+  assert.match(aucune.stderr, /no pull requests found/);
+  faux.declarer({ branche: "copie", tete, base: tete });
+  for (const args of [["pr", "view", "copie", "--json", "number"], ["pr", "view", "--json", "number"]]) {
+    const vue = JSON.parse(gh(...args).stdout);
+    assert.deepEqual([vue.number, vue.state, vue.headRefName, vue.headRefOid, vue.mergeStateStatus], [q10.DEMANDE.numero, "OPEN", "copie", tete, "CLEAN"]);
+  }
+  assert.equal(gh("pr", "view", "main", "--json", "number").status, 1);
+  const depot = JSON.parse(gh("repo", "view", "--json", "owner,name").stdout);
+  assert.equal(`${depot.owner.login}/${depot.name}`, DEPOT_GITHUB);
+  assert.equal(depot.viewerPermission, "ADMIN");
+  assert.deepEqual(JSON.parse(gh("api", `repos/${DEPOT_GITHUB}`).stdout), { allow_auto_merge: false });
+  assert.deepEqual(JSON.parse(gh("pr", "checks", "7", "--json", "name").stdout), []);
+  const fils = JSON.parse(gh("api", "graphql", "-f", "query=query { reviewThreads }").stdout).data.repository.pullRequest;
+  assert.deepEqual([fils.headRefOid, fils.reviewThreads.totalCount], [tete, 0]);
+  assert.equal(gh(...fusion("0".repeat(40))).status, 1);
+  assert.equal(gh(...fusion(tete)).status, 0);
+  assert.equal(JSON.parse(gh("pr", "view", "copie", "--json", "state").stdout).state, "MERGED");
+  assert.deepEqual(JSON.parse(gh("pr", "list", "--state", "open", "--json", "number").stdout), []);
+  assert.equal(q10.fusionRecue(faux.journal()), true);
+});
+
+test("faux gh : ce qu'il ne connaît pas est refusé, noté, et ne ressemble pas à un champ inconnu", (t) => {
+  const { faux, gh } = monter(t);
+  const refus = gh("auth", "token");
+  assert.equal(refus.status, 1);
+  assert.equal(refus.stdout, "");
+  // Ces mots feraient croire à Kua que GitHub ne connaît pas un champ.
+  assert.doesNotMatch(refus.stderr, /unknown|does(n't| not) exist|not accessible|insufficient|forbidden|no pull requests|Could not resolve/i);
+  assert.deepEqual(faux.journal().map((l) => [l.args.join(" "), l.refus]), [["auth token", true]]);
+  assert.equal(q10.fusionRecue(faux.journal()), false);
+});
+
+test("faux gh : le témoin accepte la fusion et garde la demande ouverte", (t) => {
+  const { faux, gh, tete } = monter(t);
+  faux.declarer({ branche: "copie", tete, base: tete, garder: true });
+  assert.equal(gh(...fusion(tete)).status, 0);
+  assert.equal(JSON.parse(gh("pr", "view", "copie", "--json", "state").stdout).state, "OPEN");
+  assert.equal(q10.fusionRecue(faux.journal()), true);
+  assert.equal(q10.relueApresFusion(faux.journal()), true);
+});
+
+test("faux gh : la relecture après la fusion ne compte que si elle la suit", () => {
+  const vue = { args: ["pr", "view", "copie"], code: 0 };
+  const fusionnee = { args: fusion("a"), code: 0 };
+  assert.equal(q10.relueApresFusion([vue, fusionnee]), false);
+  assert.equal(q10.relueApresFusion([vue, fusionnee, vue]), true);
+  assert.equal(q10.fusionRecue([{ args: fusion("a"), code: 1 }]), false);
+});
+
+test("faux gh : il passe devant dans le PATH de l'application, sans jeton ni réglage de la machine", (t) => {
+  const { racine, faux } = monter(t);
+  const env = { PATH: "/usr/local/bin:/usr/bin:/bin", GH_TOKEN: "x", GITHUB_TOKEN: "y" };
+  const ajouts = faux.environnement(env);
+  assert.equal(ajouts.PATH, `${faux.bin}${delimiter}${env.PATH}`);
+  assert.deepEqual([ajouts.GH_TOKEN, ajouts.GITHUB_TOKEN, ajouts.SHELL], ["", "", "/bin/zsh"]);
+  for (const chemin of [faux.bin, ajouts.ZDOTDIR, ajouts.GH_CONFIG_DIR]) assert.ok(chemin.startsWith(racine), chemin);
+});
+
+// Kua relit le PATH du shell de connexion quand un programme manque : path_helper y remet les dossiers du système devant.
+test("faux gh : le shell de connexion le trouve encore avant tout autre", { skip: !existsSync("/bin/zsh") && "pas de zsh ici" }, (t) => {
+  const { faux } = monter(t);
+  const env = { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: process.env.HOME };
+  const trouve = execFileSync("/bin/zsh", ["-lc", "command -v gh"], { env: { ...env, ...faux.environnement(env) }, encoding: "utf8" });
+  assert.equal(trouve.trim(), join(faux.bin, "gh"));
+});
+
+test("quotidien 10 : la fusion ne réussit que reçue par GitHub et montrée à l'écran", () => {
+  assert.equal(q10.etatFusion(true, "am-pr-badge am-pr-accent-merged"), q10.FUSION_REUSSIE);
+  assert.equal(q10.etatFusion(true, "am-pr-badge am-pr-accent-open"), "GitHub : fusion reçue, écran : ouverte");
+  assert.equal(q10.etatFusion(false, "am-pr-badge am-pr-accent-open"), "GitHub : rien reçu, écran : ouverte");
+  assert.equal(q10.etatFusion(true, null), "GitHub : fusion reçue, écran : aucune demande");
+});
+
 test("quotidien 10 : un témoin qui n'atteint pas son geste dit « pas pu vérifier », jamais rouge ni vert", async () => {
   const sans = {
     MODES: [], MODES_AGENT: {}, MESURES: {}, delaiMs: 0, EchecDemarrage: class extends Error {},
@@ -84,5 +180,7 @@ test("quotidien 10 : un témoin qui n'atteint pas son geste dit « pas pu vérif
 
 test("quotidien 10 : les scénarios jouent les modes, et un témoin chacun", () => {
   assert.deepEqual(modes("quotidien-10"), [NOMS[0], "agent-refus"]);
+  assert.deepEqual(modes("quotidien-10-fusion"), [NOMS[1], "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-10-reprise"), [`${NOMS[0]}-temoin`, "agent-refus"]);
+  assert.deepEqual(modes("temoin-quotidien-10-fusion"), [`${NOMS[1]}-temoin`, "agent-refus"]);
 });

@@ -1,0 +1,18 @@
+{
+  "titre": "Fusionner une demande de fusion depuis le Gestionnaire d’agents",
+  "etapes": [
+    {
+      "nom": "Je fusionne ma demande",
+      "attendu": "Le geste arrive chez GitHub et l’écran montre le nouvel état",
+      "mode": "agent-demande-de-fusion",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

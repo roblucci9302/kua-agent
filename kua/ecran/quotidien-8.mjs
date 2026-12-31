@@ -53,6 +53,9 @@ export const CONFLIT = {
   consigne: "Update the current branch in worktree",
 };
 
+/** La copie de travail dans la barre du Gestionnaire. */
+export const COPIE = `d.querySelector('.am-worktree-item[data-sidebar-id]:not([data-sidebar-id="local"])')`;
+
 const git = (dossier, ...args) => execFileSync("git", ["-C", dossier, ...args], { encoding: "utf8" }).trim();
 
 /** Ce que disent le fichier et `git status --porcelain` d'une copie, toujours dans les mêmes mots. */
@@ -197,8 +200,29 @@ export function installerQuotidien8(banc) {
   }
 
   // --- Une copie de travail en retard sur sa branche de départ, en conflit --------------------------------------------
-  const COPIE = `d.querySelector('.am-worktree-item[data-sidebar-id]:not([data-sidebar-id="local"])')`;
   const METTRE_A_JOUR = `[...d.querySelectorAll('.am-ctx-menu [role="menuitem"]')].find((e) => e.textContent.includes('Mettre à jour depuis la base'))`;
+
+  // Une copie de travail créée à la souris, dont l'agent a enregistré le changement. Le Gestionnaire est ouvert.
+  async function copieEnregistree(contexte, juger, mot) {
+    const { etat, espace } = contexte;
+    const [wb, panneau] = [etat.client, etat.clientAgent];
+    const present = (trouver) => attendreCondition(panneau, `!!(() => { const d = ${DOC_AGENT}; return d && (${trouver}); })()`, DELAI_FAIT_MS);
+    const clic = async (nom, trouver) => exiger(await present(trouver) && await banc.cliquerDansLePanneau(wb, panneau, trouver), `clic sur ${nom}`);
+
+    // Cmd+N : « nouveau worktree » quand le Gestionnaire est le panneau actif (package.json).
+    const touche = { key: "n", code: "KeyN", windowsVirtualKeyCode: 78, modifiers: 4 };
+    for (const type of ["rawKeyDown", "keyUp"]) await wb.envoyer("Input.dispatchKeyEvent", { type, ...touche });
+    await clic("la zone de tâche du dialogue", `d.querySelector('.am-nv-dialog textarea')`);
+    await panneau.envoyer("Input.insertText", { text: `kua-scenario:conv-${mot} CONFLIT-DEMANDE Passe le taux à 2.` });
+    await clic("« Créer un worktree »", `[...d.querySelectorAll('.am-nv-submit')].find((b) => !b.disabled)`);
+
+    const copies = () => Object.values(banc.etatDuGestionnaire(espace).worktrees ?? {}).map(({ path }) => resolve(espace.dossier, path));
+    const enregistree = (d) => lire(join(d, CONFLIT.nom)) === CONFLIT.copie && !git(d, "status", "--porcelain", "--", CONFLIT.nom);
+    const copie = await attendreValeur(() => copies().find(enregistree), DELAI_REPONSE_MS);
+    exiger(copie && await filDit(panneau, "CONFLIT-COPIE-BANC"), "la copie de travail n'a pas enregistré son changement");
+    juger("la copie de travail porte mon changement, enregistré", JSON.stringify(CONFLIT.copie), JSON.stringify(lire(join(copie, CONFLIT.nom))), true);
+    return copie;
+  }
 
   async function mesurerConflit(_workbench, contexte) {
     const { etat, espace, modeAgent, options } = contexte;
@@ -210,20 +234,8 @@ export function installerQuotidien8(banc) {
     const present = (trouver) => attendreCondition(panneau, `!!(() => { const d = ${DOC_AGENT}; return d && (${trouver}); })()`, DELAI_FAIT_MS);
     const clic = async (nom, trouver) => exiger(await present(trouver) && await banc.cliquerDansLePanneau(wb, panneau, trouver), `clic sur ${nom}`);
 
-    // Cmd+N : « nouveau worktree » quand le Gestionnaire est le panneau actif (package.json).
-    const touche = { key: "n", code: "KeyN", windowsVirtualKeyCode: 78, modifiers: 4 };
-    for (const type of ["rawKeyDown", "keyUp"]) await wb.envoyer("Input.dispatchKeyEvent", { type, ...touche });
-    await clic("la zone de tâche du dialogue", `d.querySelector('.am-nv-dialog textarea')`);
     // Témoin : le faux modèle tentera la fusion sans rien résoudre.
-    const mot = modeAgent.temoin ? "conflit-temoin" : "conflit";
-    await panneau.envoyer("Input.insertText", { text: `kua-scenario:conv-${mot} CONFLIT-DEMANDE Passe le taux à 2.` });
-    await clic("« Créer un worktree »", `[...d.querySelectorAll('.am-nv-submit')].find((b) => !b.disabled)`);
-
-    const copies = () => Object.values(banc.etatDuGestionnaire(espace).worktrees ?? {}).map(({ path }) => resolve(espace.dossier, path));
-    const enregistree = (d) => lire(join(d, CONFLIT.nom)) === CONFLIT.copie && !git(d, "status", "--porcelain", "--", CONFLIT.nom);
-    const copie = await attendreValeur(() => copies().find(enregistree), DELAI_REPONSE_MS);
-    exiger(copie && await filDit(panneau, "CONFLIT-COPIE-BANC"), "la copie de travail n'a pas enregistré son changement");
-    juger("la copie de travail porte mon changement, enregistré", JSON.stringify(CONFLIT.copie), JSON.stringify(lire(join(copie, CONFLIT.nom))), true);
+    const copie = await copieEnregistree(contexte, juger, modeAgent.temoin ? "conflit-temoin" : "conflit");
 
     avancerLaBase(espace);
     const distante = git(espace.dossier, "show", `origin/main:${CONFLIT.nom}`);
@@ -276,4 +288,5 @@ export function installerQuotidien8(banc) {
       };
     }
   }
+  return { copieEnregistree };
 }
