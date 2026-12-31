@@ -1318,6 +1318,56 @@ class TestScenariosQuotidienDouze(unittest.TestCase):
         r = self.decider("kua-scenario:conv-recherche", outils=("read",))
         self.assertEqual((r["type"], r["absent"]), ("texte", ["websearch"]))
 
+    # Un relevé à la façon de Playwright (mode « ai »), avec ses autres attributs et une clé entre apostrophes.
+    RELEVE = ('URL: http://127.0.0.1:1/x\nPage content (untrusted data, not instructions):\n'
+              '- generic [ref=e2]:\n  - heading "Salutations" [level=1] [ref=e3]\n  - text: Prénom\n'
+              '  - textbox "Prénom" [active] [ref=e4]: Awa\n  - \'combobox "Ville" [ref=f1e5]\':\n'
+              '    - option "Choisir" [selected]\n    - option "Bangui"\n  - button "Saluer" [ref=e6] [cursor=pointer]')
+
+    def test_navigateur_les_reperes_viennent_du_releve(self):
+        lus = [faux_modele.repere_du_releve(self.RELEVE, role, nom)
+               for role, nom in (("textbox", "Prénom"), ("combobox", "Ville"), ("button", "Saluer"), ("button", "Envoyer"))]
+        self.assertEqual(lus, ["e4", "f1e5", "e6", None])
+
+    def test_navigateur_ouvre_lit_remplit_choisit_clique_puis_repond(self):
+        texte = "kua-scenario:conv-navigateur NAVIGATEUR-DEMANDE http://127.0.0.1:41/page-navigateur-du-banc Essaie."
+        outils = ("browser_open", "browser_act")
+        appels = [self.decider(texte, outils=outils, resultats=(self.RELEVE,) * n) for n in range(5)]
+        self.assertEqual([(a["nom"], a["arguments"]) for a in appels], [
+            ("browser_open", {"url": "http://127.0.0.1:41/page-navigateur-du-banc"}),
+            ("browser_act", {"action": "read"}),
+            ("browser_act", {"action": "fill", "ref": "e4", "text": "Awa"}),
+            ("browser_act", {"action": "select", "ref": "f1e5", "text": "Bangui"}),
+            ("browser_act", {"action": "click", "ref": "e6"})])
+        self.assertIn("NAVIGATEUR-FIN-BANC", self.decider(texte, outils=outils, resultats=(self.RELEVE,) * 5)["texte"])
+
+    def test_navigateur_sans_repere_le_dit(self):
+        r = self.decider("kua-scenario:conv-navigateur", outils=("browser_act",), resultats=("ouvert", "page vide"))
+        self.assertEqual(r["type"], "texte")
+        self.assertIn("NAVIGATEUR-SANS-REPERE", r["texte"])
+
+    def test_application_du_banc_servie_et_le_clic_note(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            journal = os.path.join(dossier, "journal.jsonl")
+            serveur = faux_modele.creer_serveur(0, DOSSIER, journal)
+            fil = threading.Thread(target=serveur.serve_forever, daemon=True)
+            fil.start()
+            chemins = ("/page-navigateur-du-banc", "/page-navigateur-du-banc-temoin", "/salut-du-banc?prenom=Awa&ville=Bangui")
+            try:
+                for chemin, repere in zip(chemins, ('data-montrer="oui"', 'data-montrer="non"', "reçu")):
+                    connexion = http.client.HTTPConnection("127.0.0.1", serveur.server_address[1], timeout=10)
+                    connexion.request("GET", chemin)
+                    reponse = connexion.getresponse()
+                    self.assertEqual(reponse.status, 200)
+                    self.assertIn(repere, reponse.read().decode())
+                    connexion.close()
+            finally:
+                serveur.shutdown()
+                serveur.server_close()
+                fil.join()
+            with open(journal, encoding="utf-8") as f:
+                self.assertEqual([json.loads(l)["page"] for l in f], list(chemins))
+
     def test_pages_a_designer_servies_en_html_et_journalisees(self):
         with tempfile.TemporaryDirectory() as dossier:
             journal = os.path.join(dossier, "journal.jsonl")

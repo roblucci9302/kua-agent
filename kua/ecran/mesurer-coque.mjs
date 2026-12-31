@@ -207,6 +207,7 @@ import { installerQuotidien9 } from "./quotidien-9.mjs";
 import { installerQuotidien10 } from "./quotidien-10.mjs";
 import { installerQuotidien11 } from "./quotidien-11.mjs";
 import { installerQuotidien12 } from "./quotidien-12.mjs";
+import { installerQuotidien13 } from "./quotidien-13.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5651,6 +5652,13 @@ installerQuotidien12({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
   ouvrirGestionnaire, cliquerDansLePanneau, reglerProfil,
+});
+
+// --- L'agent se sert du navigateur intégré (quotidien-13.mjs) ---------------------------------------------------------
+installerQuotidien13({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
+  ouvrirGestionnaire,
 });
 
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------

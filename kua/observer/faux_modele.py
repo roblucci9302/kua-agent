@@ -65,6 +65,8 @@ Huitième série (kua/ecran/quotidien-8.mjs) : « conv-corriger » (`git diff`, 
 est choisie), « conv-plan-choix » (une question à choix, puis le plan écrit avec la réponse reçue), « conv-conflit » (un
 changement enregistré dans une copie de travail) et la mise à jour de cette copie, reconnue sans mot de scénario.
 Douzième série (kua/ecran/quotidien-12.mjs) : « conv-recherche » (`websearch`, puis un texte) ; et les pages à désigner (PAGES_HTML).
+Treizième série (kua/ecran/quotidien-13.mjs) : « conv-navigateur » (`browser_open`, puis `browser_act` avec les repères lus
+dans les relevés) ; et l'application à essayer (PAGES_HTML, « /salut-du-banc »).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -437,6 +439,36 @@ def _decider_demande(corps):
     return _texte_simple("DEMANDE-FIN-BANC La demande de fusion est créée.")
 
 
+# L'agent essaie une application dans le navigateur intégré (kua/ecran/quotidien-13.mjs) : ouvrir, lire, puis un geste
+# par élément, chacun retrouvé à son rôle et à son nom dans le dernier relevé reçu.
+GESTES_NAVIGATEUR = (("read", None, None), ("fill", ("textbox", "Prénom"), "Awa"),
+                     ("select", ("combobox", "Ville"), "Bangui"), ("click", ("button", "Saluer"), None))
+
+
+def repere_du_releve(releve, role, nom):
+    """Le repère `ref` d'un élément dans un relevé de page, sinon None ; la même lecture que quotidien-13.mjs."""
+    trouve = re.search(r"^\s*- '?%s \"%s\"(?: \[[^\]]*\])*? \[ref=([A-Za-z0-9]+)\]" % (role, re.escape(nom)), releve, re.M)
+    return trouve.group(1) if trouve else None
+
+
+def _decider_navigateur(corps, question, fait, outils):
+    if not fait:
+        adresse = re.search(r"http://127\.0\.0\.1:\d+/\S+", question)
+        return _outil("browser_open", {"url": adresse.group(0) if adresse else ""}, outils)
+    if fait > len(GESTES_NAVIGATEUR):
+        return _texte_simple("NAVIGATEUR-FIN-BANC J'ai essayé l'application.")
+    action, element, texte = GESTES_NAVIGATEUR[fait - 1]
+    arguments = {"action": action}
+    if element:
+        releve = next((_texte(m) for m in reversed(corps.get("messages") or []) if m.get("role") == "tool"), "")
+        arguments["ref"] = repere_du_releve(releve, *element)
+        if not arguments["ref"]:
+            return _texte_simple("NAVIGATEUR-SANS-REPERE Je ne trouve pas « " + element[1] + " » dans la page.")
+    if texte:
+        arguments["text"] = texte
+    return _outil("browser_act", arguments, outils)
+
+
 def _decider_conversation(corps, dossier, question):
     """Scénarios « conv-… » : un geste par requête ; sans outil proposé, c'est le titre."""
     # Le dernier mot du message : une conversation citée avec « @ », jointe avant mon texte, porte aussi le sien.
@@ -466,6 +498,8 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("grep", {"pattern": MOT_CHERCHE}, outils)
         return _texte_simple("CHERCHE-BANC J'ai cherché.")
+    if nom == "navigateur":
+        return _decider_navigateur(corps, question, fait, outils)
     if nom == "recherche":
         if not fait:
             return _outil("websearch", {"query": QUESTION_RECHERCHE}, outils)
@@ -1245,7 +1279,32 @@ def _page_a_designer(element):
             + element)
 
 
+# La petite application que l'agent essaie (kua/ecran/quotidien-13.mjs). Au clic, le résultat s'écrit à partir des
+# valeurs saisies et une demande part au serveur, qui la note. Témoin : la demande part, rien ne s'écrit.
+SCRIPT_SALUT = """
+const champ = (id) => document.getElementById(id);
+champ("saluer").addEventListener("click", () => {
+  const prenom = champ("prenom").value;
+  const ville = champ("ville").value;
+  if (champ("resultat").dataset.montrer === "oui") champ("resultat").textContent = "BONJOUR-BANC " + prenom + " de " + ville;
+  fetch("/salut-du-banc?" + new URLSearchParams({ prenom, ville }));
+});
+"""
+
+
+def _page_de_salut(montrer):
+    return ('<!doctype html><html lang="fr"><meta charset="utf-8"><title>Salutations du banc</title><h1>Salutations</h1>'
+            '<p><label for="prenom">Prénom</label> <input id="prenom"></p>'
+            '<p><label for="ville">Ville</label> <select id="ville"><option value="">Choisir</option>'
+            '<option>Bangui</option><option>Berbérati</option></select></p>'
+            '<p><button id="saluer" type="button">Saluer</button></p>'
+            f'<p id="resultat" role="status" data-montrer="{montrer}"></p>'
+            f'<script>{SCRIPT_SALUT}</script>')
+
+
 PAGES_HTML = {
+    "/page-navigateur-du-banc": _page_de_salut("oui"),
+    "/page-navigateur-du-banc-temoin": _page_de_salut("non"),
     "/page-element-du-banc": _page_a_designer('<button id="kua-bouton-banc" type="button">Bouton du banc</button>'),
     "/page-element-du-banc-temoin": _page_a_designer('<p id="kua-texte-banc">Texte du banc</p>'),
 }
@@ -1279,6 +1338,9 @@ def _gestionnaire(etat):
             elif self.path in PAGES_HTML:
                 etat.noter({"horodatage": time.time(), "chemin": self.path, "page": self.path})
                 self._envoyer(200, PAGES_HTML[self.path], "text/html; charset=utf-8")
+            elif self.path.startswith("/salut-du-banc?"):
+                etat.noter({"horodatage": time.time(), "chemin": self.path, "page": self.path})
+                self._envoyer(200, "reçu", "text/plain; charset=utf-8")
             elif self.path == "/etat":
                 self._envoyer(200, json.dumps(etat.vue()))
             elif self.path.rstrip("/").endswith("/models"):

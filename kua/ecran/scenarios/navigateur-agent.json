@@ -1,0 +1,24 @@
+{
+  "titre": "L’agent se sert du navigateur intégré",
+  "etapes": [
+    {
+      "nom": "Kua essaie mon application",
+      "attendu": "Kua demande avant d’ouvrir la page, la remplit, appuie sur le bouton et le résultat paraît à l’écran",
+      "mode": "agent-navigateur",
+      "langue": "fr"
+    },
+    {
+      "nom": "Une question simple",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
