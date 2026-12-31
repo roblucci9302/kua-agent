@@ -437,6 +437,11 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("bash", {"command": COMMANDE_DEBUG, "workdir": dossier, "description": "Vérifie le total"}, outils)
         return _texte_simple("DEBUG-BANC Vérification faite.")
+    # Neuvième série (kua/ecran/quotidien-9.mjs) : « kua run » dans le terminal ; en « -temoin », rien n'est écrit.
+    if nom in ("ligne", "ligne-temoin"):
+        if nom == "ligne" and not fait:
+            return _outil("write", {"filePath": os.path.join(dossier, "ligne-commande.txt"), "content": "LIGNE-ECRIT-BANC\n"}, outils)
+        return _texte_simple("LIGNE-FIN-BANC C'est fait.")
     if nom == "objectif":
         return _decider_objectif(corps, dossier, fait, outils)
     if nom == "memoire-retenir":

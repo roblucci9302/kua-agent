@@ -203,6 +203,7 @@ import { installerQuotidien4 } from "./quotidien-4.mjs";
 import { installerQuotidien6 } from "./quotidien-6.mjs";
 import { installerQuotidien7 } from "./quotidien-7.mjs";
 import { installerQuotidien8 } from "./quotidien-8.mjs";
+import { installerQuotidien9 } from "./quotidien-9.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5447,6 +5448,12 @@ installerQuotidien8({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_COMPOSEUR,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, toucher, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
   ouvrirGestionnaire, cliquerDansLePanneau, etatDuGestionnaire,
+});
+
+// --- Gestes quotidiens, neuvième série (quotidien-9.mjs) -------------------------------------------------------------
+installerQuotidien9({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ID_AGENT,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, imageDe, toucher, lireJournalFaux, EchecDemarrage, ouvrirTerminal, reglerProfil, pointer,
 });
 
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------

@@ -1,0 +1,18 @@
+{
+  "titre": "La ligne de commande",
+  "etapes": [
+    {
+      "nom": "Je lance Kua dans le terminal",
+      "attendu": "La commande a écrit le fichier et rendu sa réponse",
+      "mode": "agent-ligne-commande",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

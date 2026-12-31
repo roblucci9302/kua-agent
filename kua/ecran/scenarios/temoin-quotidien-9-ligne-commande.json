@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (ligne de commande) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : la réponse vient sans rien écrire",
+      "attendu": "ROUGE sur « la commande a écrit le fichier et rendu sa réponse »",
+      "mode": "agent-ligne-commande-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

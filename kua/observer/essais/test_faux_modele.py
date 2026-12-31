@@ -787,6 +787,24 @@ class TestScenariosQuotidienHuit(unittest.TestCase):
                 self.assertIn("CONFLIT-FIN-BANC", apres("CONFLICT")["texte"])
 
 
+class TestScenariosQuotidienNeuf(unittest.TestCase):
+    def decider(self, texte, *resultats):
+        messages = [{"role": "user", "content": texte}]
+        messages += [{"role": "tool", "tool_call_id": "x", "content": c} for c in resultats]
+        corps = requete(messages, outils=False)
+        corps["tools"] = [{"type": "function", "function": {"name": "write"}}]
+        return faux_modele.decider(corps, DOSSIER)
+
+    def test_ligne_de_commande_un_fichier_puis_la_reponse_et_rien_d_ecrit_en_temoin(self):
+        # Les guillemets : « kua run » les pose autour d'une phrase qui porte des espaces.
+        texte = '"kua-scenario:conv-ligne LIGNE-DEMANDE"'
+        appel = self.decider(texte)
+        self.assertEqual(appel["nom"], "write")
+        self.assertEqual(appel["arguments"], {"filePath": os.path.join(DOSSIER, "ligne-commande.txt"), "content": "LIGNE-ECRIT-BANC\n"})
+        self.assertIn("LIGNE-FIN-BANC", self.decider(texte, "ok")["texte"])
+        self.assertIn("LIGNE-FIN-BANC", self.decider('"kua-scenario:conv-ligne-temoin LIGNE-DEMANDE"')["texte"])
+
+
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
 
