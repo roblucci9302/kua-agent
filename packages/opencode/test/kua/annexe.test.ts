@@ -481,28 +481,30 @@ describe("kua annexe : fichier interdit", () => {
     }),
   )
 
-  essai("une recherche ne montre aucune de ses lignes, lignes voisines et lien compris, et le dit", (dir) =>
+  essai("une recherche ne montre aucune de ses lignes, lignes voisines et lien compris, ni ne laisse deviner qu'il y en a", (dir) =>
     Effect.gen(function* () {
       poser(dir, { "prive.txt": "voisine-avant\nMOTIF prive\nvoisine-apres\n", "public.txt": "MOTIF public\n" })
       symlinkSync("prive.txt", path.join(dir, "lien.txt"))
       const chercher = (plus: object = {}): Appel => ({ nom: "grep", entree: { pattern: "MOTIF", context: 1, ...plus } })
       const parLien = chercher({ path: path.join(dir, "lien.txt") })
+      const absent = chercher({ pattern: "INTROUVABLE" })
       const cachees = ["MOTIF prive", "voisine-avant", "voisine-apres"]
 
       const temoin = yield* tour((yield* ordinaire([INTERDIT])).id, [chercher()])
       for (const ligne of [...cachees, "MOTIF public", "Found 2 matches"]) expect(temoin.dernier).toContain(ligne)
-      expect(temoin.dernier).not.toContain("left out")
+      expect(temoin.tout).not.toContain(REFUS)
 
       const { id: libre } = yield* ordinaire()
       const { id: fermee } = yield* ordinaire([INTERDIT])
       for (const { id } of [yield* annexeDe(fermee), yield* annexeDe(libre, [INTERDIT])]) {
-        const { recus } = yield* tour(id, [chercher(), parLien])
-        expect(recus).toHaveLength(2)
+        const { recus, tout } = yield* tour(id, [chercher(), parLien, absent])
+        expect(recus).toHaveLength(3)
         for (const ligne of cachees) expect(recus.join("\n")).not.toContain(ligne)
         expect(recus[0]).toContain("MOTIF public")
         expect(recus[0]).toContain("Found 1 match")
-        expect(recus[0]).toContain("1 file left out")
-        expect(recus[1]).toContain("No files found")
+        // Trouvé dans un fichier interdit, ou nulle part : la même réponse. Que des fichiers manquent se dit une fois pour toutes.
+        expect(recus[1]).toBe(recus[2])
+        expect(tout).toContain("without saying so")
       }
     }),
   )
