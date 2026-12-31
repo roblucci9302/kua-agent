@@ -205,6 +205,7 @@ import { installerQuotidien7 } from "./quotidien-7.mjs";
 import { installerQuotidien8 } from "./quotidien-8.mjs";
 import { installerQuotidien9 } from "./quotidien-9.mjs";
 import { installerQuotidien10 } from "./quotidien-10.mjs";
+import { installerQuotidien11 } from "./quotidien-11.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5635,6 +5636,13 @@ installerQuotidien10({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, reprise: repriseReglages, copies: copiesDeTravail,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, ouvrirGestionnaire, cliquerDansLePanneau, pointer, toucher,
   imageDe, releverTextes, EchecDemarrage, OUTILS_PAGE, DOC_AGENT,
+});
+
+// --- Créer une demande de fusion (quotidien-11.mjs) ------------------------------------------------------------------
+installerQuotidien11({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, copies: copiesDeTravail,
+  ligne, attendreValeur, ouvrirVueAgent, ouvrirGestionnaire, pointer, imageDe, releverTextes, lireJournalFaux,
+  EchecDemarrage, DOC_AGENT, SELECTEUR_FIL,
 });
 
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------

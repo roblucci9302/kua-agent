@@ -1,0 +1,18 @@
+{
+  "titre": "Créer une demande de fusion depuis le Gestionnaire d’agents",
+  "etapes": [
+    {
+      "nom": "Je crée ma demande",
+      "attendu": "L’agent pousse ma branche, GitHub reçoit la demande et la copie la montre",
+      "mode": "agent-creer-demande",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
