@@ -500,6 +500,11 @@ def _decider_conversation(corps, dossier, question):
         return _texte_simple("CHERCHE-BANC J'ai cherché.")
     if nom == "navigateur":
         return _decider_navigateur(corps, question, fait, outils)
+    if nom == "taille":  # quatorzième série : ouvrir la page, et rien d'autre
+        if fait:
+            return _texte_simple("TAILLE-FIN-BANC La page est ouverte.")
+        adresse = re.search(r"http://127\.0\.0\.1:\d+/\S+", question)
+        return _outil("browser_open", {"url": adresse.group(0) if adresse else ""}, outils)
     if nom == "recherche":
         if not fait:
             return _outil("websearch", {"query": QUESTION_RECHERCHE}, outils)
@@ -1302,7 +1307,24 @@ def _page_de_salut(montrer):
             f'<script>{SCRIPT_SALUT}</script>')
 
 
+# La page des tailles d'écran (kua/ecran/quotidien-14.mjs) : elle affiche et envoie sa largeur, et envoie le nom du
+# bouton cliqué. La cible est en bas à droite, le fond partout ailleurs : un clic mal placé touche le fond.
+SCRIPT_TAILLE = """
+const dire = () => { document.getElementById("largeur").textContent = innerWidth; fetch("/largeur-du-banc?l=" + innerWidth); };
+document.addEventListener("click", (e) => fetch("/bouton-du-banc?nom=" + e.target.id));
+addEventListener("resize", dire);
+dire();
+"""
+PAGE_TAILLE = ('<!doctype html><html lang="fr"><meta charset="utf-8"><title>Tailles du banc</title>'
+               '<style>body{margin:0}button{position:fixed;margin:0}#fond{inset:0;width:100%;height:100%}'
+               '#cible{right:10%;bottom:10%;width:20%;height:20%}p{position:fixed;top:0;left:8px;pointer-events:none}</style>'
+               '<button id="fond" type="button">Fond</button><button id="cible" type="button">Cible</button>'
+               '<p>Largeur : <span id="largeur"></span></p>'
+               f'<script>{SCRIPT_TAILLE}</script>')
+
+
 PAGES_HTML = {
+    "/page-taille-du-banc": PAGE_TAILLE,
     "/page-navigateur-du-banc": _page_de_salut("oui"),
     "/page-navigateur-du-banc-temoin": _page_de_salut("non"),
     "/page-element-du-banc": _page_a_designer('<button id="kua-bouton-banc" type="button">Bouton du banc</button>'),
@@ -1338,7 +1360,7 @@ def _gestionnaire(etat):
             elif self.path in PAGES_HTML:
                 etat.noter({"horodatage": time.time(), "chemin": self.path, "page": self.path})
                 self._envoyer(200, PAGES_HTML[self.path], "text/html; charset=utf-8")
-            elif self.path.startswith("/salut-du-banc?"):
+            elif self.path.startswith(("/salut-du-banc?", "/largeur-du-banc?", "/bouton-du-banc?")):
                 etat.noter({"horodatage": time.time(), "chemin": self.path, "page": self.path})
                 self._envoyer(200, "reçu", "text/plain; charset=utf-8")
             elif self.path == "/etat":

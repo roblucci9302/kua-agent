@@ -208,6 +208,7 @@ import { installerQuotidien10 } from "./quotidien-10.mjs";
 import { installerQuotidien11 } from "./quotidien-11.mjs";
 import { installerQuotidien12 } from "./quotidien-12.mjs";
 import { installerQuotidien13 } from "./quotidien-13.mjs";
+import { installerQuotidien14 } from "./quotidien-14.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5134,10 +5135,11 @@ async function ouvrirGestionnaire({ etat, port, options }) {
 // Un clic sur un élément du panneau, envoyé à la FENÊTRE comme celui d'une personne : envoyé à la page du panneau, il ne
 // déplacerait pas le clavier comme un vrai, et la touche Entrée ne prouverait rien.
 // `temoin` : une expression lue dans le panneau à l'instant du clic, rendue avec lui.
-async function cliquerDansLePanneau(wb, panneau, trouver, temoin) {
+// `part` : où cliquer dans l'élément, en parts de sa largeur et de sa hauteur ; au milieu par défaut.
+async function cliquerDansLePanneau(wb, panneau, trouver, temoin, part = { x: 0.5, y: 0.5 }) {
   const lire = () => panneau.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}'); const d = cadre?.contentDocument;
     const el = d && (${trouver}); if (!el || !visible(el)) return null; el.scrollIntoView({ block: 'nearest' });
-    const o = cadre.getBoundingClientRect(); const r = el.getBoundingClientRect(); return { x: o.left + r.left + r.width / 2, y: o.top + r.top + r.height / 2 }; })()`);
+    const o = cadre.getBoundingClientRect(); const r = el.getBoundingClientRect(); return { x: o.left + r.left + r.width * ${part.x}, y: o.top + r.top + r.height * ${part.y} }; })()`);
   const cadre = await wb.evaluer(`(() => { ${OUTILS_PAGE} const f = [...document.querySelectorAll('iframe')].find((i) => visible(i)
     && i.src.includes('extensionId=${ID_AGENT}') && !i.src.includes('purpose=webviewView'));
     if (!f) return null; const r = f.getBoundingClientRect(); return { x: r.left, y: r.top }; })()`);
@@ -5658,6 +5660,13 @@ installerQuotidien12({
 installerQuotidien13({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
+  ouvrirGestionnaire,
+});
+
+// --- Les tailles d'écran du navigateur intégré (quotidien-14.mjs) ----------------------------------------------------
+installerQuotidien14({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, cliquerDansLePanneau, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
   ouvrirGestionnaire,
 });
 

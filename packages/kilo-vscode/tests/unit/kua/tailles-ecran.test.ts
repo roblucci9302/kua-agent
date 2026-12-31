@@ -4,7 +4,15 @@
 import { describe, expect, it } from "bun:test"
 import { VIEWPORT_LIMIT } from "../../../src/shared/browser-stream"
 import { point, wheel } from "../../../webview-ui/browser/stream-input"
-import { cadre, echelle, lireChoix, NOMS_TAILLES, tailleDe, TAILLES, VOLET } from "../../../webview-ui/src/kua/tailles-ecran"
+import {
+  cadre,
+  echelle,
+  lireChoix,
+  NOMS_TAILLES,
+  tailleDe,
+  TAILLES,
+  VOLET,
+} from "../../../webview-ui/src/kua/tailles-ecran"
 import { jouerCarte } from "./decor-carte"
 
 const MODIFIEUR = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false }

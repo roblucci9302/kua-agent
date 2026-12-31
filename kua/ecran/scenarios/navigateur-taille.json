@@ -1,0 +1,24 @@
+{
+  "titre": "Les tailles d’écran du navigateur intégré",
+  "etapes": [
+    {
+      "nom": "Je regarde ma page en taille téléphone",
+      "attendu": "La page passe à 390 de large, entière dans le volet, mon clic arrive au bon bouton, puis elle reprend la taille du volet",
+      "mode": "agent-navigateur-taille",
+      "langue": "fr"
+    },
+    {
+      "nom": "Une question simple",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
