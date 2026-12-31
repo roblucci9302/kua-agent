@@ -64,6 +64,8 @@ export function poserFauxGh(racine) {
     environnement: (env) => ({ PATH: `${bin}${delimiter}${env.PATH ?? ""}`, SHELL: "/bin/zsh", ZDOTDIR: zsh,
       GH_CONFIG_DIR: config, GH_TOKEN: "", GITHUB_TOKEN: "" }),
     declarer: (demande) => writeFileSync(join(etat, "demande.json"), JSON.stringify({ etat: "OPEN", ...demande })),
+    // Témoin de la création (quotidien-11.mjs), posé avant toute demande : « pr create » est accepté, rien n'est noté.
+    perdreLesCreations: () => writeFileSync(join(etat, "creation-perdue"), ""),
     journal: () => {
       const fichier = join(etat, "journal.jsonl");
       return existsSync(fichier) ? readFileSync(fichier, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
@@ -94,14 +96,14 @@ const journalDeKua = (profil) => {
     readFileSync(join(logs, f), "utf8").split("\n").filter((l) => /\bPR (status|fetch|lookup|polling)|pull request|merge/i.test(l)));
 };
 
-const etatEcran = (classes) => !classes ? "aucune demande" : classes.includes("am-pr-accent-merged") ? "fusionnée"
+export const etatEcran = (classes) => !classes ? "aucune demande" : classes.includes("am-pr-accent-merged") ? "fusionnée"
   : /am-pr-accent-(open|pending)/.test(classes) ? "ouverte" : "autre";
 
 /** Ce que disent le faux GitHub et la pastille de la copie, toujours dans les mêmes mots. */
 export const etatFusion = (recue, classes) => `GitHub : ${recue ? "fusion reçue" : "rien reçu"}, écran : ${etatEcran(classes)}`;
 export const FUSION_REUSSIE = "GitHub : fusion reçue, écran : fusionnée";
 
-const git = (dossier, ...args) => execFileSync("git", ["-C", dossier, ...args], { encoding: "utf8" }).trim();
+export const git = (dossier, ...args) => execFileSync("git", ["-C", dossier, ...args], { encoding: "utf8" }).trim();
 
 export function installerQuotidien10(banc) {
   const { ligne, attendreCondition, attendreValeur, OUTILS_PAGE, DOC_AGENT, reprise } = banc;
