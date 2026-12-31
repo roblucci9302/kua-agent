@@ -169,3 +169,17 @@ test("banc : chaque module installé par le banc déclare ou reçoit les noms qu
     assert.deepEqual([...new Set(employes)].filter((nom) => !declares.has(nom) && !(nom in globalThis)), [], fichier);
   }
 });
+
+// Sur Mac, une question de l'éditeur est une fenêtre du système, hors de la page, sauf avec ce réglage.
+test("quotidien 9 : les modes qui répondent à une question de l'éditeur la font dessiner dans la page", async () => {
+  const outils = {
+    MODES: [], MODES_AGENT: {}, MESURES: {}, delaiMs: 0, EchecDemarrage: class extends Error {},
+    // S'arrête au réglage : la suite de la préparation ouvrirait un serveur.
+    reglerProfil: (_espace, reglages) => { throw Object.assign(new Error("réglé"), { reglages }); },
+  };
+  q9.installerQuotidien9(outils);
+  for (const nom of [NOMS[1], NOMS[2], `${NOMS[1]}-temoin`, `${NOMS[2]}-temoin`]) {
+    await assert.rejects(async () => { await outils.MODES_AGENT[nom].preparer?.({}); throw new Error("aucun réglage"); },
+      (e) => e.reglages?.["window.dialogStyle"] === "custom", nom);
+  }
+});
