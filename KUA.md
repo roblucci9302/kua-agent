@@ -2298,7 +2298,7 @@ ditto -x -k Kua-darwin-x64.zip . && codesign --verify --deep Kua.app
   plans de Kua et du dépôt). Le plan ouvert par « Modifier » est enregistré avant la réponse. Un plan changé pendant que la
   question attend part avec elle : `packages/opencode/src/kua/plan-modifie.ts`. Écarts `kua_change` :
   `kilocode/plan-followup.ts`, `kilocode/tool/plan.ts` (chemin entier, pour un projet ouvert dans un sous-dossier),
-  `KiloProvider.ts`, `AssistantMessage.tsx`, `types/messages/`, `styles/plan-exit.css`.
+  `KiloProvider.ts` (dont : un `.md` que la page de lecture refuse, hors du dossier ouvert ou trop gros, s'ouvre dans l'éditeur), `AssistantMessage.tsx`, `types/messages/`, `styles/plan-exit.css`.
   Essais : `test/kua/plan-modifie.test.ts`, `tests/unit/kua/plan.test.ts`.
 
 ## Reprendre une mise à jour de Kilo
@@ -2322,4 +2322,4 @@ reconstruire et réassembler.
   `kilo-ui/src/components/message-part.tsx` (carte d'un outil sans dessin), `context-tool-results.tsx` (Read, Search,
   Find, List), `SessionMentionPicker.tsx`, `PromptInput.tsx` (terminal, liste « @ » vide), `TaskTimeline.tsx`.
 - Mémoire discrète (essais en fin de `tests/unit/kilo-provider-memory-events.test.ts`) : un résumé d'arrière-plan raté ne pose plus de
-  bulle sur la saisie (`src/kua/memoire-discrete.ts`). Écart `kua_change` : `KiloProvider.ts`.
+  bulle sur la saisie ; quand la mémoire n'a rien retenu, une seule bulle le dit, en clair (`src/kua/memoire-discrete.ts`). Écart `kua_change` : `KiloProvider.ts`.

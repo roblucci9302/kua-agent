@@ -36,6 +36,8 @@ export const commentaireRecu = (recu) => new RegExp(`\\*\\*${TOTAL.nom.replace("
 // Le plan long de faux_modele.py, la ligne que j'y ajoute et la fin de la réponse.
 export const PLAN = { debut: "PLAN-DEBUT-BANC", dernier: "PLAN-DERNIER-BANC", ajout: "PLAN-MODIFIE-BANC", fin: "PLAN-LONG-FIN-BANC" };
 
+// Le texte affiché dans l'éditeur, lu dans la fenêtre de Kua.
+export const EDITEUR_LU = `[...document.querySelectorAll('.part.editor .monaco-editor .view-line')].map((l) => l.textContent).join('\\n')`;
 /** Ma ligne est entre les balises « updated_plan » de ce que le faux modèle a reçu. */
 export const planRecu = (recu) => [...recu.matchAll(/<updated_plan>([\s\S]*?)<\/updated_plan>/g)].some((m) => m[1].includes(PLAN.ajout));
 
@@ -232,7 +234,6 @@ export function installerQuotidien7(banc) {
   const ONGLET = `[...document.querySelectorAll('.part.editor .tab.active')].find((t) => t.querySelector('.label-name')?.textContent === 'banc.md')`;
   const LIGNE_DEBUT = `[...d.querySelectorAll('.part.editor .monaco-editor .view-line')].find((l) => l.textContent.includes('${PLAN.debut}'))`;
   const DANS_EDITEUR = `!!document.activeElement?.closest('.part.editor .monaco-editor')`;
-  const EDITEUR_LU = `[...document.querySelectorAll('.part.editor .monaco-editor .view-line')].map((l) => l.textContent).join('\n')`;
 
   async function mesurerPlanModifie(workbench, contexte) {
     const { etat, espace, modeAgent } = contexte;

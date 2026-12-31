@@ -42,6 +42,11 @@ test("quotidien 7 : le plan reçu n'est le mien que si ma ligne est entre les ba
   assert.equal(q7.planRecu(`Implement the plan above. ${q7.PLAN.ajout}`), false, "sans balises");
 });
 
+test("quotidien 7 : l'expression qui lit l'éditeur est du JavaScript valide et rend les lignes affichées", () => {
+  const document = { querySelectorAll: () => [{ textContent: "# Plan" }, { textContent: q7.PLAN.ajout }] };
+  assert.equal(new Function("document", `return ${q7.EDITEUR_LU}`)(document), `# Plan\n${q7.PLAN.ajout}`);
+});
+
 test("quotidien 7 : un témoin qui n'atteint pas son geste dit « pas pu vérifier », jamais rouge ni vert", async () => {
   const faux = {
     MODES: [], MODES_AGENT: {}, MESURES: {}, delaiMs: 0, ENVOYEE: "envoyée", DOC_AGENT: "d", SELECTEUR_FIL: "fil",

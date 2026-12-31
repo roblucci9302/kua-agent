@@ -9,10 +9,12 @@ import {
   enregistrerPlan,
   fermerPlans,
   guetteursDePlans,
+  lisibleSurPlace,
   modifierPlan,
   routerPlan,
   type ReponsePlan,
 } from "../../../src/kua/plan-affiche"
+import { cheminsDuPlan } from "../../../webview-ui/src/kua/plan-chemins"
 import { texteKua } from "../../../webview-ui/src/kua/textes"
 import { jouerCarte } from "./decor-carte"
 
@@ -171,6 +173,43 @@ describe("kua plan affiché", () => {
     const page = panneau(path.join(depot, "app/web"))
     expect(await page.lire(plan)).toBe("# Racine")
     expect(await page.lire(voisin)).toBeNull()
+  })
+
+  for (const piege of [".kilo", ".kilo/plans"])
+    it(`dans un dépôt dont « ${piege} » est un lien vers l'extérieur, ne lit et n'ouvre rien`, async () => {
+      const dehors = await temporaire()
+      const secret = await ecrire(dehors, "plans/secret.md", "secret")
+      const depot = await temporaire()
+      await fs.mkdir(path.join(depot, ".git"))
+      if (piege !== ".kilo") await fs.mkdir(path.join(depot, ".kilo"))
+      await fs.symlink(piege === ".kilo" ? dehors : path.dirname(secret), path.join(depot, piege))
+      await fs.mkdir(path.join(depot, "app"))
+      for (const page of [panneau(depot), panneau(path.join(depot, "app"))]) {
+        expect(await page.lire(path.join(depot, ".kilo/plans/secret.md"))).toBeNull()
+        await page.modifier(path.join(depot, ".kilo/plans/secret.md"))
+        expect(page.ouverts).toEqual([])
+      }
+    })
+
+  it("le lien du plan mène au fichier entier, et l'écran garde le chemin court", () => {
+    expect(cheminsDuPlan({ plan: ".kilo/plans/a.md", fichier: "/depot/.kilo/plans/a.md" })).toEqual({
+      plan: "/depot/.kilo/plans/a.md",
+      affiche: ".kilo/plans/a.md",
+    })
+    // Une ancienne conversation n'a que le chemin court.
+    expect(cheminsDuPlan({ plan: "a.md" })).toEqual({ plan: "a.md", affiche: "a.md" })
+    expect(cheminsDuPlan({})).toBeUndefined()
+  })
+
+  it("un plan que la page de lecture refuse s'ouvre dans l'éditeur", async () => {
+    const depot = await temporaire()
+    const plan = await ecrire(depot, "docs/plan.md", "# Racine")
+    const long = await ecrire(depot, "app/long.md", "a".repeat(6 * 1024 * 1024))
+    await ecrire(depot, "app/notes.md", "notes")
+    const ouvert = path.join(depot, "app")
+    expect(lisibleSurPlace(ouvert, "notes.md")).toBe(true)
+    expect(lisibleSurPlace(ouvert, plan)).toBe(false)
+    expect(lisibleSurPlace(ouvert, long)).toBe(false)
   })
 
   it("« Modifier » ouvre le plan dans l'éditeur, jamais un fichier refusé", async () => {

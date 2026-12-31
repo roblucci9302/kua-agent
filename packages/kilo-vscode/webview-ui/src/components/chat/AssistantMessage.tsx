@@ -45,17 +45,16 @@ import { SuggestBar } from "./SuggestBar"
 import { toolDefaultOpen } from "./tool-default-open"
 import { partieAffichee } from "../../kua/resume" // kua_change
 import { PlanAffiche } from "../../kua/plan" // kua_change
+import { cheminsDuPlan } from "../../kua/plan-chemins" // kua_change
 
 /** Extract plan path from a completed plan_exit tool part. */
-function planExitInfo(part: SDKPart): { plan: string; fichier: string } | undefined { // kua_change
+function planExitInfo(part: SDKPart) { // kua_change: plan (à ouvrir) et affiche (à lire)
   if (part.type !== "tool") return undefined
   const tp = part as unknown as ToolPart
   if (tp.tool !== "plan_exit") return undefined
   if (tp.state?.status !== "completed") return undefined
   const meta = (tp.state as { metadata?: Record<string, unknown> }).metadata ?? {}
-  const plan = typeof meta.plan === "string" ? meta.plan : undefined
-  if (!plan) return undefined
-  return { plan, fichier: typeof meta.fichier === "string" ? meta.fichier : plan } // kua_change: chemin entier
+  return cheminsDuPlan(meta) // kua_change
 }
 
 function PlanExitCard(props: { part: ToolPart; sessionID: string }) {
@@ -66,7 +65,7 @@ function PlanExitCard(props: { part: ToolPart; sessionID: string }) {
   const display = createMemo(() => {
     const i = info()
     if (!i) return ""
-    return planDisplayPath(i.plan, server.workspaceDirectory())
+    return planDisplayPath(i.affiche, server.workspaceDirectory()) // kua_change
   })
   const label = createMemo(() => {
     if (!info()) return ""
@@ -87,7 +86,7 @@ function PlanExitCard(props: { part: ToolPart; sessionID: string }) {
           {display()}
         </a>
         {/* kua_change: le plan lui-même, sous son lien (kua/plan.tsx) */}
-        <PlanAffiche chemin={info()?.fichier ?? ""} sessionID={props.sessionID} />
+        <PlanAffiche chemin={info()?.plan ?? ""} sessionID={props.sessionID} />
       </div>
     </Show>
   )
