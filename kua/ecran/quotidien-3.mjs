@@ -56,6 +56,9 @@ export function poserRelire(espace, temoin) {
   if (!temoin) appendFileSync(join(espace.dossier, TARIFS.nom), `${CHANGEMENT}\n`);
 }
 
+/** Le texte du bouton qui déplie la consigne d'une relecture, lu dans le document de l'agent. */
+export const exprRepli = (docAgent) => `${docAgent}?.querySelector(".agent-manager-attribution-toggle")?.textContent ?? ""`;
+
 export function installerQuotidien3(banc) {
   const { ligne, attendreCondition, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_COMPOSEUR } = banc;
   const rouges = new Set();
@@ -206,7 +209,9 @@ export function installerQuotidien3(banc) {
     juger(LIGNES_TEMOIN["agent-relire"][0], CHANGEMENT, recu ? "présent" : "absent", recu);
     const [apres, ensuite] = [readFileSync(fichier, "utf8"), changes(espace).join(" ; ")];
     juger("aucun fichier modifié", liste || "rien de changé", ensuite || "rien de changé", apres === avant && ensuite === liste);
-    const repli = await client.evaluer(`document.querySelector(".agent-manager-attribution-toggle")?.textContent ?? ""`);
+    // Le bouton est dans le document de l'agent, pas dans celui de la vue ; on attend qu'il y soit.
+    await attendreCondition(client, `!!(${exprRepli(DOC_AGENT)})`, DELAI_FAIT_MS);
+    const repli = await client.evaluer(exprRepli(DOC_AGENT));
     juger("la consigne se déplie avec un bouton en français", "Voir la consigne", repli || "aucun bouton", repli === "Voir la consigne");
     await banc.releverTextes(client, "relecture dans le fil", SELECTEUR_FIL);
     await banc.imageDe(etat, contexte.options, "relecture");
