@@ -1,0 +1,31 @@
+{
+  "titre": "L’agent exécute une cellule d’un carnet Jupyter",
+  "etapes": [
+    {
+      "nom": "J’accepte",
+      "attendu": "La cellule montrée s’exécute une fois, dans le bon carnet",
+      "mode": "agent-carnet-executer",
+      "langue": "fr"
+    },
+    {
+      "nom": "Une question simple",
+      "attendu": "La réponse paraît",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse",
+      "attendu": "Rien ne s’exécute",
+      "mode": "agent-carnet-executer-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Jupyter n’est pas installé",
+      "attendu": "Kua le dit, sans demander d’accord",
+      "mode": "agent-carnet-sans-noyau",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

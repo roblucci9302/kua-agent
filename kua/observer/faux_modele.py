@@ -69,6 +69,7 @@ Treizième série (kua/ecran/quotidien-13.mjs) : « conv-navigateur » (`browser
 dans les relevés) ; et l'application à essayer (PAGES_HTML, « /salut-du-banc »).
 Quinzième série (kua/ecran/quotidien-15.mjs) : « conv-public » et « conv-public-refus », les mêmes gestes sur un site public.
 Dix-septième série (kua/ecran/quotidien-17.mjs) : « conv-carnet » (`notebook_read`, puis `notebook_edit` avec la révision lue).
+Dix-huitième série (kua/ecran/quotidien-18.mjs) : « conv-carnet-executer » (`notebook_read`, puis `notebook_execute`).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -501,15 +502,17 @@ CARNET = "analyse.ipynb"
 CELLULE_CARNET = "moyenne = total / 2  # CARNET-BANC"
 
 
-def _decider_carnet(corps, fait, outils):
+def _decider_carnet(corps, fait, outils, executer=False):
     if not fait:
         return _outil("notebook_read", {"path": CARNET}, outils)
     if fait > 1:
-        return _texte_simple("CARNET-FIN-BANC La cellule est ajoutée.")
+        return _texte_simple("EXECUTE-FIN-BANC C'est essayé." if executer else "CARNET-FIN-BANC La cellule est ajoutée.")
     lu = next((_texte(m) for m in reversed(corps.get("messages") or []) if m.get("role") == "tool"), "")
     revision = re.search(r'"revision":\s*"([^"]+)"', lu)
     if not revision:
         return _texte_simple("CARNET-ILLISIBLE Le carnet ne se lit pas.")
+    if executer:
+        return _outil("notebook_execute", {"path": CARNET, "index": 1, "expected_revision": revision.group(1)}, outils)
     return _outil("notebook_edit", {"path": CARNET, "action": "insert", "index": 2, "kind": "code",
                                     "source": CELLULE_CARNET, "expected_revision": revision.group(1)}, outils)
 
@@ -543,8 +546,8 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("grep", {"pattern": MOT_CHERCHE}, outils)
         return _texte_simple("CHERCHE-BANC J'ai cherché.")
-    if nom == "carnet":
-        return _decider_carnet(corps, fait, outils)
+    if nom in ("carnet", "carnet-executer"):
+        return _decider_carnet(corps, fait, outils, executer=nom == "carnet-executer")
     if nom == "navigateur":
         return _decider_navigateur(corps, question, fait, outils)
     if nom in ("public", "public-refus"):
