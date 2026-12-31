@@ -167,9 +167,10 @@ describe("kua coupures du moteur", () => {
     DELAI,
   )
 
-  test.each([["upgrade"], ["upgrade", "7.0.0", "--method", "npm"], ["github", "install"], ["cloud", "start", "Bonjour"]])(
-    "une commande qui n'existe que chez l'amont le dit et ne joint rien : %s %s",
-    async (...args) => {
+  test.each(["upgrade", "upgrade 7.0.0 --method npm", "github install", "cloud start Bonjour"])(
+    "une commande qui n'existe que chez l'amont le dit et ne joint rien : %s",
+    async (commande) => {
+      const args = commande.split(" ")
       const lance = await lancerALaMain(args)
       expect({ code: lance.code, dit: lance.erreurs.includes(`"${args[0]}" is not part of Kua`) }, lance.erreurs.slice(-3000)).toEqual({ code: 1, dit: true })
       expect(lance.joints).toEqual([])
@@ -177,10 +178,10 @@ describe("kua coupures du moteur", () => {
     DELAI,
   )
 
-  test.each([["models", "--refresh"], ["auth", "login", "--provider", "inconnu-de-tous"]])(
-    "la liste des modèles est celle livrée avec Kua, jamais rechargée en ligne : %s %s",
-    async (...args) => {
-      const lance = await lancerALaMain(args)
+  test.each(["models --refresh", "auth login --provider inconnu-de-tous"])(
+    "la liste des modèles est celle livrée avec Kua, jamais rechargée en ligne : %s",
+    async (commande) => {
+      const lance = await lancerALaMain(commande.split(" "))
       expect(lance.variables, lance.erreurs.slice(-3000)).toMatchObject(COUPURES)
       expect(sorties(lance)).toEqual([])
     },

@@ -15,11 +15,12 @@ async function checker(root: string, input: { code?: number; stdout?: string; st
   const ready = path.join(root, "checker-ready")
   const done = path.join(root, "checker-done")
   const body = input.wait
-    ? `await Bun.write(${JSON.stringify(ready)}, "")
-process.on("SIGTERM", async () => {
+    ? // kua_change: « prêt » se dit une fois l'arrêt écouté ; avant, un arrêt aussitôt envoyé tuait sans laisser de trace
+      `process.on("SIGTERM", async () => {
   await Bun.write(${JSON.stringify(done)}, "")
   process.exit(143)
 })
+await Bun.write(${JSON.stringify(ready)}, "")
 setInterval(() => {}, 1000)
 `
     : `process.stdout.write(${JSON.stringify(input.stdout ?? "")})

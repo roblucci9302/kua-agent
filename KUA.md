@@ -1231,7 +1231,8 @@ Marqués `kua_change` :
   `test/server/httpapi-exercise/environment.ts`, `test/kilocode/sandbox/state.test.ts`,
   `permission/config-paths.test.ts`, `tool-shell-prompt.test.ts`, `cli/install-artifact.test.ts`,
   `test/cli/mcp-add.test.ts`, `test/cli/help/help-snapshots.test.ts` (et ses instantanés, fichier
-  sans marqueur), `test/project/project.test.ts`, `test/server/experimental-session-list.test.ts`,
+  sans marqueur ; `upgrade` et `github` n'y sont plus : commandes absentes de Kua), `test/kilocode/ts-check.test.ts` (son
+  faux vérificateur se dit prêt une fois l'arrêt écouté : dit avant, l'essai échouait de temps en temps), `test/project/project.test.ts`, `test/server/experimental-session-list.test.ts`,
   `project-init-git.test.ts`, `test/tool/recall.test.ts`, `skill.test.ts` ;
   `core/test/global.test.ts`, `project.test.ts` ; `kilo-sandbox/test/proxy.test.ts` ;
   `kilo-vscode/tests/unit/document-reader.test.ts`, `worktree-pool-home.test.ts`,

@@ -63,14 +63,13 @@ const TOP_LEVEL = [
   "debug",
   "providers", // aliased to `auth`
   "agent",
-  "upgrade",
+  // kua_change: ni "upgrade" ni "github", absentes de Kua (src/kua/commandes-absentes.ts, test/kua/coupures-moteur.test.ts)
   "uninstall",
   "serve",
   "models",
   "stats",
   "export",
   "import",
-  "github",
   "pr",
   "session",
   "plugin",
@@ -92,8 +91,7 @@ const SUBCOMMANDS = [
   ["agent", "list"],
   ["session", "list"],
   ["session", "delete"],
-  ["github", "install"],
-  ["github", "run"],
+  // kua_change: ni "github install" ni "github run"
   ["db", "path"],
 ] as const
 
