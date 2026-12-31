@@ -25,6 +25,11 @@ export const LIGNES_TEMOIN = {
 
 // Les mêmes textes et noms que faux_modele.py.
 export const FAIT_MEMOIRE = "FAIT-BANC-3c7e : les factures du banc se numerotent a rebours.";
+/** Ce que porte la première demande d'une conversation : le fait mémorisé, et aucune réponse d'avant. */
+export const memoireRecue = (requete) => ({
+  fait: textesRecus(requete).includes(FAIT_MEMOIRE),
+  neuve: !!requete && !requete.corps.messages.some((m) => m.role === "assistant"),
+});
 export const OBJECTIF = { fichier: "objectif-banc.txt", contenu: "OBJECTIF-ECRIT-BANC", etat: "Terminé (signalé par le modèle)" };
 // Le début de GoalInstructions.prompt (session/goal/instructions.ts) : une fois par tour de l'objectif.
 export const CONSIGNE_TOUR = "Continue working toward this session goal:";
@@ -209,9 +214,9 @@ export function installerQuotidien6(banc) {
     if (!await partir(client, juger, lire)) return resultats;
     await reponseVue(client, juger, lire, "MEMOIRE-LUE-BANC", "seconde conversation : réponse reçue");
     const recue = requetes(espace, "MEMOIRE-DEUX")[0];
-    const la = textesRecus(recue).includes(FAIT_MEMOIRE);
-    juger(LIGNES_TEMOIN["agent-memoire"][0], FAIT_MEMOIRE, la ? "présent" : "absent",
-      !!recue && la && !textesRecus(recue).includes("MEMOIRE-UN Retiens"));
+    const { fait, neuve: sansReponse } = memoireRecue(recue);
+    juger("la demande de la seconde conversation part sans aucune réponse passée", "aucune", sansReponse ? "aucune" : "une réponse, ou pas de demande", sansReponse);
+    juger(LIGNES_TEMOIN["agent-memoire"][0], FAIT_MEMOIRE, fait ? FAIT_MEMOIRE : "absent", fait);
     await banc.imageDe(etat, contexte.options, "memoire");
     return resultats;
   }

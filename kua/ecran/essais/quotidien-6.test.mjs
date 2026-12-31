@@ -117,6 +117,17 @@ test("quotidien 6 : « /memory on » passe par le menu « / », pose puis envoi"
   ]);
 }));
 
+// Le résumé que Kua garde d'une conversation cite ma première demande : il ne doit pas passer pour l'ancienne conversation.
+test("quotidien 6 : le fait se lit dans la mémoire, et une conversation neuve n'a encore aucune réponse", () => {
+  const systeme = { role: "system", content: `Mémoire : ${q6.FAIT_MEMOIRE} Résumé : MEMOIRE-UN Retiens la convention du banc.` };
+  const demande = { role: "user", content: "MEMOIRE-DEUX Que sais-tu de ce projet ?" };
+  const lue = (...messages) => q6.memoireRecue({ corps: { messages } });
+  assert.deepEqual(lue(systeme, demande), { fait: true, neuve: true });
+  assert.deepEqual(lue({ role: "system", content: "" }, demande), { fait: false, neuve: true });
+  assert.deepEqual(lue(systeme, { role: "assistant", content: "C'est retenu." }, demande), { fait: true, neuve: false });
+  assert.deepEqual(q6.memoireRecue(undefined), { fait: false, neuve: false });
+});
+
 // Un faux écran et un faux journal : la carte, ses deux boutons, et ce que « cron_list » rend selon le clic.
 // L'espace insécable avant « h » : la carte se juge sur ses mots, pas sur ses espaces.
 const PHRASE = "Programmer une tâche répétée pendant 7 jours (chaque départ consomme ta limite) : chaque jour à 4\u00a0h 30";
