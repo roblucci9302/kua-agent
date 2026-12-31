@@ -47,9 +47,10 @@ export const fermesALAnnexe = (outils: readonly string[], regles?: Permission.Ru
 
 // --- Les droits de la principale --------------------------------------------------------------------------------------
 
-type Listes = readonly Permission.Ruleset[]
+export type Listes = readonly Permission.Ruleset[]
 /** La principale ne se lit plus : tout est refusé. */
 const FERMEE: Listes = [[{ permission: "*", pattern: "*", action: "deny" }]]
+export const estFermee = (listes: Listes) => listes === FERMEE
 
 /**
  * Ce que la principale refuse ou soumet à accord en ce moment, en listes lues chacune seule, qui ne peuvent rien permettre.
@@ -70,14 +71,17 @@ export const refusDeLaPrincipale = Effect.fn("KuaAnnexe.refusDeLaPrincipale")(fu
   return (yield* regles(principale)) ?? FERMEE
 })
 
-/** Dit au modèle d'une annexe ce qu'il peut faire, ou pourquoi il n'a plus d'outil, pour qu'il le dise à l'utilisateur. */
-export function consignes(regles: Permission.Ruleset | undefined, listes: Listes) {
+/**
+ * Dit au modèle d'une annexe ce qu'il peut faire, ou pourquoi il n'a plus d'outil, pour qu'il le dise à l'utilisateur.
+ * `recue` : la principale accompagne la question (`annexe-contexte.ts`).
+ */
+export function consignes(regles: Permission.Ruleset | undefined, listes: Listes, recue: boolean) {
   if (!estAnnexe(regles)) return []
-  return [
-    listes === FERMEE
-      ? "This is a side conversation. Its main conversation can no longer be read (deleted, or its mode no longer exists), so you can no longer read or search files here. If the user asks for something that needs a file, say so."
-      : "This is a side conversation: you answer questions while the main one goes on. You can only read and search files here, not change them, run commands or go online: if the user asks for that, tell them to ask in the main conversation. A search leaves out, without saying so, the files that may not be read here.",
-  ]
+  const outils = estFermee(listes)
+    ? "This is a side conversation. Its main conversation can no longer be read (deleted, or its mode no longer exists), so you can no longer read or search files here. If the user asks for something that needs a file, say so."
+    : "This is a side conversation: you answer questions while the main one goes on. You can only read and search files here, not change them, run commands or go online: if the user asks for that, tell them to ask in the main conversation. A search leaves out, without saying so, the files that may not be read here."
+  if (recue) return [outils]
+  return [outils, "The main conversation does not come with this question: you do not know what was said in it. If the question depends on it, say so."]
 }
 
 // --- La recherche -----------------------------------------------------------------------------------------------------

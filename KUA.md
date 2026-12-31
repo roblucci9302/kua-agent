@@ -889,6 +889,7 @@ Modifié :
     d'une commande « / » ou d'une compétence. La provenance « utilisateur » est donnée par les routes de l'application ; sans
     elle, on masque. Un fichier ajouté à une commande « / » confiée à un agent secondaire perd cette provenance : il est masqué.
     Une conversation importée d'un autre outil (`/resume-claude`, `/resume-codex`) est masquée en entier.
+    Une conversation citée avec « @ » l'est aussi, titre compris (`conversation-masquee.ts`).
     Le bouton « message de commit » (`kilocode/commit-message/generate.ts`) passe par le même masque, avec les
     secrets du dossier ouvert quand le dépôt n'en est qu'une partie ; d'un fichier de secrets modifié, il n'envoie que le nom.
     Une valeur tapée dans l'objectif de `/goal` est masquée quand le moteur répète cet objectif.
@@ -2038,10 +2039,15 @@ Marqués `kua_change` :
   refusés, et l'écran l'apprend. Sa recherche ne montre que les fichiers qu'elle peut lire sans accord ; ses consignes le
   disent d'avance. Principale illisible : plus aucun outil, et l'annexe le dit. Elle ne relève pas les changements du projet, ne
   nourrit pas sa mémoire et ne reçoit pas la liste des skills. Une conversation ordinaire ne change pas.
-  Ajouté : `opencode/src/kua/annexe.ts`. Modifié (`kua_change`), sous `opencode/src/` : `kilocode/session/prompt.ts`,
-  `kilocode/memory/turn.ts`, `session/prompt.ts`, `session/processor.ts`, `session/session.ts`, `session/tools.ts`,
-  `tool/grep.ts` ; et `kua/droits.ts`.
-  Pas encore : le contexte de la principale, et l'écran.
+  Chaque question part avec la principale telle qu'elle est à cet instant, tour en cours compris, présentée comme une donnée :
+  lue une fois par question, la même à toutes ses étapes, jamais enregistrée dans l'annexe. De chaque résultat d'outil, 500
+  signes au plus ; en tout, 100 000 signes et un quart de la fenêtre du modèle au plus, le début et la fin gardés. Les
+  secrets du projet y sont masqués, même ceux que l'utilisateur a laissé voir une fois à la principale. Principale effacée,
+  illisible ou hors du projet : rien n'en part, l'annexe le dit et répond quand même.
+  Ajouté, sous `opencode/src/kua/` : `annexe.ts`, `annexe-contexte.ts`, `conversation-masquee.ts`. Modifié (`kua_change`),
+  sous `opencode/src/` : `kilocode/session/prompt.ts`, `kilocode/session/transcript.ts`, `kilocode/memory/turn.ts`,
+  `session/prompt.ts`, `session/processor.ts`, `session/session.ts`, `session/tools.ts`, `tool/grep.ts` ; et `kua/droits.ts`.
+  Pas encore : l'écran.
 - **Carnets Jupyter, lire et modifier** : `notebook_read` et `notebook_edit` suivent les règles des autres fichiers. Essais :
   `opencode/test/kua/carnets.test.ts` et `kilo-vscode/tests/unit/kua/carnets.test.ts`.
   Offerts sans réglage dans un projet qui contient un carnet, ou dans une conversation qui cite Jupyter ou `.ipynb` ; une fois

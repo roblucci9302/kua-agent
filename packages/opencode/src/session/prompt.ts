@@ -106,6 +106,7 @@ import { GoalState } from "@/kilocode/session/goal/state" // kilocode_change
 import { suivreLAvance } from "@/kua/avance" // kua_change
 import { avecListes, refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { consignes, estAnnexe, gesteDe, messageDeRefus, sansAccords, type Geste } from "@/kua/annexe" // kua_change
+import { devantLaQuestion, principaleDeLaQuestion } from "@/kua/annexe-contexte" // kua_change
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
@@ -1609,6 +1610,7 @@ export const layer = Layer.effect(
       let structured: unknown
       let step = 0
       const session = sansAccords(yield* sessions.get(sessionID).pipe(Effect.orDie)) // kua_change: `sansAccords`
+      const principale = principaleDeLaQuestion(session, sessions) // kua_change: what a side conversation knows of its main one
 
       while (true) {
         if (yield* control.paused(sessionID)) break // kua_change: stopped by a refusal in the family, no further model call
@@ -1889,6 +1891,10 @@ export const layer = Layer.effect(
           KiloSessionPrompt.injectEditorContext({ msgs, session, sessionID, cache: envCache })
           msgs = KiloSessionPrompt.maybeStripHistoricalMedia(msgs)
           // kilocode_change end
+          // kua_change: start - read once per question, never stored, and placed before the size of the request is measured
+          const recue = yield* principale.texte(refusEnPlus, model.limit.context)
+          msgs = devantLaQuestion(msgs, recue)
+          // kua_change: end
 
           // kilocode_change start - persistently prune stale tool outputs when payload is already large
           const [skills, env, mem, instructions, mcpInstructions] = yield* Effect.all([
@@ -1921,7 +1927,7 @@ export const layer = Layer.effect(
             ...instructions,
             ...(mcpInstructions ? [mcpInstructions] : []),
             ...(skills ? [skills] : []),
-            ...consignes(session.permission, refusEnPlus), // kua_change: what a side conversation can do
+            ...consignes(session.permission, refusEnPlus, recue !== undefined), // kua_change: what a side conversation can do
           ]
           const format = lastUser.format ?? { type: "text" as const }
           if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)

@@ -384,6 +384,7 @@ jobs:
         kua annexe : copie >=1
         kua annexe : sous-tâche >=2
         kua annexe : relevé >=3
+        kua annexe : contexte >=13
         kua carnets : les règles des fichiers >=19
         kua carnets : offerts seulement >=6
         kua carnets : exécuter >=22
@@ -412,6 +413,7 @@ jobs:
         kua secrets regles >=14
         kua secrets fichiers >=28
         kua secrets projet >=35
+        kua secrets : conversation citée >=4
         kua limite moteur >=2
         kua bac : defaut >=6
         kua bac : profil >=21
