@@ -80,7 +80,7 @@ jobs:
         kua script de preparation >=40
         kua vocabulaire >=15
         kua lancement >=16
-        kua page allegee >=18
+        kua page allegee >=19
         kua infobulles >=10
         kua langue a l'ouverture >=5
         kua reglages >=5

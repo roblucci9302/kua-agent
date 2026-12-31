@@ -203,6 +203,28 @@ describe("kua page allegee", () => {
     expect(octets("kua-suite.js")).toBeGreaterThan(5_000_000)
   }, 300_000)
 
+  it("les icônes de fichiers et celles des fournisseurs sont posées toutes les deux, sans blancs inutiles", () => {
+    const { planche } = require(path.join(RACINE, "script", "kua-planches.js"))
+    const posees: { id: string; style: object; innerHTML: string }[] = []
+    const document = {
+      body: { appendChild: (el: (typeof posees)[number]) => posees.push(el) },
+      getElementById: (id: string) => posees.find((el) => el.id === id) ?? null,
+      createElement: () => ({ id: "", style: {}, innerHTML: "" }),
+    }
+    const symboles = (svg: string) => svg.match(/<symbol\b[^>]*>/g) ?? []
+    const planches = ["file-icons", "provider-icons"].map((nom) => {
+      const fichier = path.join(RACINE, "..", "ui", "src", "components", nom, "sprite.svg")
+      const svg = fs.readFileSync(fichier, "utf8")
+      vm.runInNewContext(planche(fichier, svg).replace('export default "";', ""), { document })
+      vm.runInNewContext(planche(fichier, svg).replace('export default "";', ""), { document })
+      return svg
+    })
+    expect(posees.map((el) => symboles(el.innerHTML))).toEqual(planches.map(symboles))
+    expect(posees[0]!.innerHTML).not.toMatch(/>\s+</)
+    const page = fs.readFileSync(path.join(paquet(), "agent-manager.js"), "utf8")
+    for (const el of posees) expect(page.includes(JSON.stringify(el.id)), el.id).toBe(true)
+  }, 300_000)
+
   it("les dictionnaires des autres langues ont chacun leur fichier, hors du second", () => {
     const { suite, langues } = releve()
     expect(suite.filter((fichier) => fichier.includes("language-dictionaries"))).toEqual([])

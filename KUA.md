@@ -1997,8 +1997,9 @@ Marqués `kua_change` :
   à retirer de `script/kua-differe.js` si le logo animé est un jour remonté, avec la copie de son moteur
   `dotlottie-player.wasm` dans `dist/` (retirée d'`esbuild.js`). `zod` est résolu depuis `packages/kilo-vscode` pour toute
   la page, qui l'embarquait en deux versions identiques au numéro près (4.6.6 et 4.6.7). Un module à
-  état partagé ne sort pas du premier fichier (essai `tests/unit/kua/page-allegee.test.ts`).
-  Ajouté, sous `kilo-vscode/` : `script/kua-differe.js`, `script/kua-partage.js`, `script/kua-depart.ts`,
+  état partagé ne sort pas du premier fichier (essai `tests/unit/kua/page-allegee.test.ts`). Chaque planche d'icônes a son
+  repère et perd ses blancs (`script/kua-planches.js`) : avec un seul repère, la seconde n'était jamais posée.
+  Ajouté, sous `kilo-vscode/` : `script/kua-planches.js`, `script/kua-differe.js`, `script/kua-partage.js`, `script/kua-depart.ts`,
   `webview-ui/src/kua/differe.ts`, `webview-ui/src/kua/lisible.ts`. Modifié : `kilo-vscode/esbuild.js`,
   `kilo-vscode/webview-ui/pierre-worker.ts`, `ui/src/kilocode/mermaid/markdown-mermaid.ts` (un chargement raté n'est
   plus gardé), `kua/construire-extension.sh`.

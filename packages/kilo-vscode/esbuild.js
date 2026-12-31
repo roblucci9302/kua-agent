@@ -9,6 +9,7 @@ const ts = require("@babel/preset-typescript")
 const playwright = require("./script/playwright-runtime")
 const { comptageAPart } = require("./script/kua-comptage") // kua_change
 const { kuaDiffere, poidsExtension, unSeulZod } = require("./script/kua-differe") // kua_change
+const { planche } = require("./script/kua-planches") // kua_change
 
 const production = process.argv.includes("--production")
 const watch = process.argv.includes("--watch")
@@ -376,21 +377,7 @@ const svgSpritePlugin = {
     build.onLoad({ filter: /sprite\.svg$/ }, (args) => {
       const content = fs.readFileSync(args.path, "utf8")
       return {
-        contents: `
-          const svg = ${JSON.stringify(content)};
-          const inject = () => {
-            if (!document.getElementById("kilo-sprite")) {
-              const el = document.createElement("div");
-              el.id = "kilo-sprite";
-              el.style.display = "none";
-              el.innerHTML = svg;
-              document.body.appendChild(el);
-            }
-          };
-          if (document.body) inject();
-          else document.addEventListener("DOMContentLoaded", inject);
-          export default "";
-        `,
+        contents: planche(args.path, content), // kua_change: one marker per sprite, see script/kua-planches.js
         loader: "js",
       }
     })
