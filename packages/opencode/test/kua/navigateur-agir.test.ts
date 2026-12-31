@@ -491,7 +491,7 @@ const GESTES: { geste: Parametres; vu: Record<string, string>; dit: Record<strin
 ]
 const CLIC: Parametres = { action: "click", ref: "e2" }
 const public_ = (vu: object = GESTES[0]!.vu): Scene => ({
-  ou: { ...site("exemple.test"), ...vu },
+  ou: { ...site("exemple.test"), billet: "billet-1", ...vu },
   rendu: renduDe("exemple.test"),
 })
 
@@ -522,7 +522,7 @@ describe("kua navigateur : un site public", () => {
         yield* permission.reply({ requestID: carte.id, reply: "once", interactive: true })
         expect((yield* Fiber.join(tour)).metadata.status).toBe("ready")
         expect(gestes(recus)).toHaveLength(rang + 1)
-        expect(gestes(recus)[rang]?.corps).toMatchObject({ ...geste, accord: { element: vu.element, role: vu.role } })
+        expect(gestes(recus)[rang]?.corps).toMatchObject({ ...geste, accord: "billet-1" })
       }
     }),
   )
@@ -644,6 +644,7 @@ describe("kua navigateur : un site public", () => {
         [CLIC, public_({})],
         [CLIC, public_({ element: " ", role: "button" })],
         [CLIC, public_({ element: "Envoyer" })],
+        [CLIC, public_({ element: "Envoyer", role: "button", billet: undefined })],
         [CLIC, public_({ element: "x".repeat(81), role: "button" })],
         [choisir, public_({ element: "Pays", role: "combobox" })],
       ]

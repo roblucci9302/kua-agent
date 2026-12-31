@@ -55,8 +55,8 @@ jobs:
         kua textes restants : lignes repliées d'une différence >=4
         kua textes restants : réponse coupée >=3
         kua largeurs du gestionnaire >=9
-        kua navigateur : les gestes >=36
-        kua navigateur : les gestes accordés >=14
+        kua navigateur : les gestes >=37
+        kua navigateur : les gestes accordés >=15
         kua navigateur : la carte >=7
         kua tailles d'écran >=8
         kua navigateur : d'office >=11

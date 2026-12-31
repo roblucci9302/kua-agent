@@ -241,7 +241,7 @@ describe("kua navigateur : les gestes", () => {
   })
 
   it("un champ que son nom désigne est secret aussi, même en texte ordinaire", async () => {
-    const attributs = ["name=user_pass", "id=Pwd2", "name=client_secret", "id=cvc", "name=carteCVV", "name=cardNumber", "id=card-number", "autocomplete=x-pass", ...NOMS_SECRETS]
+    const attributs = ["name=user_pass", "id=Pwd2", "name=client_secret", "id=cvc", "name=carteCVV", "name=cardNumber", "id=card-number", "autocomplete=x-pass"]
     for (const attribut of attributs) {
       const html = `<input type="text" ${attribut} aria-label="Champ" data-ref="e1" value="valeur inventée">
         <input type="submit" name="reset-password" value="Envoyer"><button aria-label="Envoyer" data-ref="e2"></button>`
@@ -252,6 +252,17 @@ describe("kua navigateur : les gestes", () => {
       ])
       expect(page.photos.at(-1)?.mask).toHaveLength(1)
     }
+  })
+
+  it("les noms qui ne trahissent un secret que sur un site public ne cachent rien d'une application locale", async () => {
+    for (const attribut of NOMS_SECRETS) {
+      const html = `<input ${attribut} aria-label="Champ" data-ref="e1" value="valeur inventée">`
+      const lu = async (url?: string) => (await lue({ html }, url)).premier.corps.snapshot
+      expect([attribut, await lu()]).toEqual([attribut, '- textbox "Champ" [ref=e1]: valeur inventée'])
+      expect([attribut, await lu(SITE)]).toEqual([attribut, '- textbox "Champ" [ref=e1]: [hidden]'])
+    }
+    const html = '<input name="footprint" aria-label="Empreinte" data-ref="e1" value="12 tonnes">'
+    expect((await lue({ html }, SITE)).premier.corps.snapshot).toContain("12 tonnes")
   })
 
   it("un secret vu une fois reste caché, même quand son champ a disparu et que la page a été rechargée", async () => {
@@ -572,6 +583,7 @@ async function surLeSite(contenu: ConstructorParameters<typeof FaussePage>[0], o
   return {
     montage,
     page,
+    billets: montage.billets,
     document: page.principal.fenetre.document,
     carte: (geste: Record<string, unknown>) => montage.ou("ses_a", geste),
     accorder: (geste: Record<string, unknown>, pendant?: () => unknown) => montage.accorder("ses_a", geste, pendant),
@@ -580,8 +592,8 @@ async function surLeSite(contenu: ConstructorParameters<typeof FaussePage>[0], o
 
 describe("kua navigateur : les gestes accordés", () => {
   it("avant la carte, le courtier dit l'élément, l'option et où le geste envoie, et ne fait rien", async () => {
-    const { montage, page, carte } = await surLeSite({ html: BOUTIQUE })
-    const recu = "https://boutique.example/recu"
+    const { montage, page, carte, billets } = await surLeSite({ html: BOUTIQUE })
+    const recu = "https://boutique.example/recu?…"
     const cas = [
       [ENVOYER, { element: "Envoyer", role: "button", destination: recu }],
       [{ action: "fill", ref: "e1", text: "Awa" }, { element: "Nom", role: "textbox" }],
@@ -589,16 +601,18 @@ describe("kua navigateur : les gestes accordés", () => {
       [{ action: "press", ref: "e1", text: "Tab" }, { element: "Nom", role: "textbox" }],
       [{ action: "select", ref: "e3", text: "cf" }, { element: "Pays", role: "combobox", option: "Centrafrique" }],
       [{ action: "select", ref: "e3", text: "France" }, { element: "Pays", role: "combobox", option: "France" }],
-      [{ action: "click", ref: "e4" }, { element: "Aide", role: "link", destination: "https://ailleurs.example/aide" }],
+      [{ action: "click", ref: "e4" }, { element: "Aide", role: "link", destination: "https://ailleurs.example/aide?…" }],
     ] as const
     const ici = (await montage.ou("ses_a")).corps
     expect(ici).not.toHaveProperty("element")
-    for (const [geste, vu] of cas) expect(await carte(geste)).toEqual({ statut: 200, corps: { ...ici, ...vu } })
+    for (const [geste, vu] of cas)
+      expect(await carte(geste)).toEqual({ statut: 200, corps: { ...ici, ...vu, billet: expect.any(String) } })
+    expect(new Set(billets).size).toBe(cas.length)
     expect(page.journal).toEqual([])
   })
 
   it("accordé, chaque geste part, et une seule fois", async () => {
-    const { montage, page, accorder } = await surLeSite({ html: BOUTIQUE })
+    const { montage, page, accorder, billets } = await surLeSite({ html: BOUTIQUE })
     const gestes = [
       { action: "fill", ref: "e1", text: "Awa" },
       { action: "select", ref: "e3", text: "cf" },
@@ -617,14 +631,13 @@ describe("kua navigateur : les gestes accordés", () => {
       { geste: "click", ref: "e2" },
     ]
     expect(page.journal).toEqual(partis)
-    const accord = { element: "Envoyer", role: "button" }
-    expect((await montage.agir("ses_a", { ...ENVOYER, accord })).statut).toBe(400)
+    expect((await montage.agir("ses_a", { ...ENVOYER, accord: billets.at(-1) })).statut).toBe(400)
     expect(page.journal).toEqual(partis)
   })
 
   it("sans accord, ou avec celui d'un autre geste, rien ne part", async () => {
     const { montage, page, carte } = await surLeSite({ html: BOUTIQUE })
-    const accord = { element: "Envoyer", role: "button" }
+    const accord = "billet-invente"
     const jamais = async (geste: Record<string, unknown>) => {
       const { statut, corps } = await montage.agir("ses_a", geste)
       expect([geste, statut]).toEqual([geste, 400])
@@ -639,11 +652,10 @@ describe("kua navigateur : les gestes accordés", () => {
       { ...ENVOYER, accord: true },
     ])
       await jamais(geste)
-    await carte(ENVOYER)
-    await carte({ action: "fill", ref: "e1", text: "Awa" })
-    await jamais({ action: "click", ref: "e4", accord })
-    await jamais({ action: "fill", ref: "e1", text: "Autre", accord: { element: "Nom", role: "textbox" } })
-    await jamais({ ...ENVOYER, accord: { element: "Aide", role: "button" } })
+    const donne = async (geste: Record<string, unknown>) => (await carte(geste)).corps.billet
+    await jamais({ action: "click", ref: "e4", accord: await donne(ENVOYER) })
+    await jamais({ action: "fill", ref: "e1", text: "Autre", accord: await donne({ action: "fill", ref: "e1", text: "Awa" }) })
+    await jamais({ ...ENVOYER, accord: { billet: await donne(ENVOYER) } })
     expect((await montage.agir("ses_a", { action: "press", text: "Enter", accord })).statut).toBe(400)
     expect(page.journal).toEqual([])
   })
@@ -668,6 +680,19 @@ describe("kua navigateur : les gestes accordés", () => {
       expect(corps.error).toContain("page changed")
       expect(site.page.journal).toEqual([])
     }
+  })
+
+  it("deux cartes pour le même geste : chacune n'accorde que ce qu'elle montre", async () => {
+    const { montage, page, document, carte } = await surLeSite({ html: BOUTIQUE })
+    const premiere = (await carte(ENVOYER)).corps
+    document.querySelector("form")!.setAttribute("action", "https://ailleurs.example/")
+    const seconde = (await carte(ENVOYER)).corps
+    expect([premiere.destination, seconde.destination]).toEqual(["https://boutique.example/recu?…", "https://ailleurs.example/"])
+    const refuse = await montage.agir("ses_a", { ...ENVOYER, accord: premiere.billet })
+    expect([refuse.statut, refuse.corps.error]).toEqual([400, expect.stringContaining("page changed")])
+    expect(page.journal).toEqual([])
+    expect((await montage.agir("ses_a", { ...ENVOYER, accord: seconde.billet })).statut).toBe(200)
+    expect(page.journal).toEqual([{ geste: "click", ref: "e2" }])
   })
 
   it("élément remplacé par un autre tout pareil, ou disparu : rien n'est fait", async () => {
@@ -819,15 +844,14 @@ describe("kua navigateur : les gestes accordés", () => {
   })
 
   it("l'élément a une seconde pour répondre ; sans réponse, rien ne se rejoue sans nouvelle carte", async () => {
-    const { montage, page, accorder } = await surLeSite({ html: BOUTIQUE })
+    const { montage, page, accorder, billets } = await surLeSite({ html: BOUTIQUE })
     page.surGeste = () => {
       throw new Error("elementHandle.click: Timeout 1000ms exceeded.")
     }
     const { statut, corps } = await accorder(ENVOYER)
     expect([statut, corps.error]).toEqual([400, expect.stringContaining("did not respond")])
     page.surGeste = undefined
-    const accord = { element: "Envoyer", role: "button" }
-    expect((await montage.agir("ses_a", { ...ENVOYER, accord })).statut).toBe(400)
+    expect((await montage.agir("ses_a", { ...ENVOYER, accord: billets.at(-1) })).statut).toBe(400)
     expect(page.journal).toEqual([])
     expect(page.delais).toEqual([1_000])
   })

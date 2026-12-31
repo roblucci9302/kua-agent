@@ -207,6 +207,8 @@ export async function monter(options: Partial<BrowserBrokerOptions> = {}) {
   })
   const env = await courtier.env()
 
+  /** Les billets donnés par le courtier, un par carte. */
+  const billets: unknown[] = []
   const poster = async (chemin: string, corps: unknown, suite: RequestInit = {}): Promise<Reponse> => {
     const reponse = await fetch(`${env.KILO_BROWSER_BROKER_URL}${chemin}`, {
       method: "POST",
@@ -214,12 +216,15 @@ export async function monter(options: Partial<BrowserBrokerOptions> = {}) {
       body: JSON.stringify(corps),
       ...suite,
     })
-    return { statut: reponse.status, corps: (await reponse.json()) as Reponse["corps"] } // as : lu par les essais
+    const lue: Reponse = { statut: reponse.status, corps: (await reponse.json()) as Reponse["corps"] } // as : lu par les essais
+    if (chemin === "/browser/where" && lue.corps.billet) billets.push(lue.corps.billet)
+    return lue
   }
   const qui = (session: string) => ({ sessionID: session, directory: DOSSIER })
 
   return {
     courtier,
+    billets,
     lancements,
     poster,
     qui,
@@ -230,8 +235,7 @@ export async function monter(options: Partial<BrowserBrokerOptions> = {}) {
       const demande = await poster("/browser/where", { ...qui(session), ...geste })
       if (demande.statut !== 200) return demande
       await pendant?.()
-      const { browserId, origin, navigation, element, role } = demande.corps
-      const accord = { element, role }
+      const { browserId, origin, navigation, billet: accord } = demande.corps
       return poster("/browser/act", { ...qui(session), ...geste, browserId, origin, navigation, accord })
     },
     async ouvrir(session: string, page: FaussePage, url = "http://localhost:3000/") {
