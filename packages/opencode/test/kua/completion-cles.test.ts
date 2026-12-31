@@ -348,7 +348,7 @@ describe("kua completion cles", () => {
       for (let ici = 0; ici < texte.length; ici += 10) for (let la = 0; la < texte.length; la++) somme += texte.charCodeAt(la)
       return somme
     }
-    expect(croissance(auCarre, "a".repeat(COURT), "a".repeat(COURT * 4))).toBeGreaterThan(PLAFOND)
+    expect(croissance(auCarre, "a".repeat(COURT), "a".repeat(COURT * 4), PLAFOND)).toBeGreaterThan(PLAFOND)
   }, 60_000)
 })
 
