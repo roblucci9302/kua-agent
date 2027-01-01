@@ -85,6 +85,8 @@ jobs:
         kua sans accord : ecran >=11
         kua menu des modes >=2
         kua envoyer maintenant >=6
+        kua annexe, à l'écran : partir >=15
+        kua annexe, à l'écran : se reconnaître >=6
         kua sites demandes : ecran >=3
         kua pages web : ecran >=2
         kua raccourci d'approbation >=5

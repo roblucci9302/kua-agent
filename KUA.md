@@ -2051,7 +2051,16 @@ Marqués `kua_change` :
   sous `opencode/src/` : `kilocode/session/prompt.ts`, `kilocode/session/transcript.ts`, `kilocode/memory/turn.ts`,
   `session/prompt.ts`, `session/processor.ts`, `session/session.ts`, `session/system.ts`, `session/tools.ts`, `tool/grep.ts` ;
   `kua/droits.ts` ; et `core/src/ripgrep.ts` (les noms des fichiers qui répondent ; chercher dans une liste de fichiers).
-  Pas encore : l'écran.
+- **Conversation annexe, à l'écran** : `/side` ou `/btw` suivi d'une question, même pendant un travail, un accord ou un
+  objectif, ouvre un panneau à côté avec la réponse ; la conversation de l'agent ne change pas. Les pièces jointes et les
+  « @ » partent avec la question, les commentaires et passages de code restent. Un échec est dit et le texte revient. Une
+  vue qui montre une annexe n'est pas la cible d'« Ajouter au contexte », du navigateur ni de la mémoire ; le mode ne s'y
+  choisit pas. Pas encore : « Envoyer à l'agent », le signe dans l'historique, les refus en français. Ajouté, sous
+  `kilo-vscode/` : `src/kua/annexe.ts`, `webview-ui/src/kua/annexe.ts`. Modifié (`kua_change`) : `esbuild.js` (texte en
+  UTF-8) ; sous `src/` : `extension.ts`, `KiloProvider.ts`, `kilo-provider-utils.ts`, `kilo-provider/early-message.ts` ;
+  sous `webview-ui/` : `src/App.tsx`, `components/chat/PromptInput.tsx`, `components/chat/ChatView.tsx`,
+  `context/local-tabs.tsx`, `hooks/useSlashCommand.ts`, `types/messages/`, `agent-manager/NewWorktreeDialog.tsx`.
+  Essais : `tests/unit/kua/annexe-ecran.test.ts`.
 - **Second moteur fermé** : le serveur expose aussi `/api/session`, un second moteur de l'amont dont Kua ne se sert pas. Ses
   conversations se lisent ; tout autre geste y est refusé (403), pour toutes les conversations. Le reste de `/api`
   (terminaux, permissions) ne change pas. Ajouté : `opencode/src/kua/second-moteur.ts`. Modifié (`kua_change`) :
