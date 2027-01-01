@@ -3,17 +3,36 @@
 import { describe, expect, it } from "bun:test"
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { annexeDe, ouvrirACote, routerAnnexe, sansAnnexe, type Hote, type Vue } from "../../../src/kua/annexe"
+import type { Session } from "@kilocode/sdk/v2/client"
+import {
+  annexeDe,
+  ouvrirACote,
+  ouvrirPrincipale,
+  renvoyer,
+  routerAnnexe,
+  sansAnnexe,
+  type Hote,
+  type Saisies,
+  type Vue,
+} from "../../../src/kua/annexe"
 import { sessionToWebview } from "../../../src/kilo-provider-utils"
 import {
   aCote,
+  ajoutDit,
   echecRecu,
   principaleAffichee,
   questionACote,
   sansOngletVide,
+  signeACote,
+  texteDeLaReponse,
+  versLaPrincipale,
   type Composeur,
   type Piece,
 } from "../../../webview-ui/src/kua/annexe"
+import { casErreur, gesteRefuse } from "../../../webview-ui/src/kua/erreur"
+import { textesErreur } from "../../../webview-ui/src/kua/phrases-erreur"
+import { createSessionRecovery } from "../../../webview-ui/src/context/session-recovery"
+import { routeChatInput } from "../../../webview-ui/src/utils/chat-input-route"
 import { commandesKua } from "../../../webview-ui/src/kua/commandes"
 import { texteKua } from "../../../webview-ui/src/kua/textes"
 
@@ -68,14 +87,20 @@ function vue(annexe = false) {
 }
 
 function hote(pannes: { creation?: boolean; envoi?: boolean } = {}) {
-  const faits = { crees: [] as Record<string, unknown>[], envois: [] as Record<string, unknown>[], dits: [] as unknown[] }
+  const faits = {
+    crees: [] as Record<string, unknown>[],
+    envois: [] as Record<string, unknown>[],
+    dits: [] as unknown[],
+    renvois: [] as unknown[],
+  }
   const annexe = vue()
   const client = {
     config: { get: async () => ({ data: { sandbox: { enabled: true } } }) },
     session: {
-      get: async ({ sessionID }: { sessionID: string }) => ({
-        data: [principale, soeur].find((session) => session.id === sessionID),
-      }),
+      get: async ({ sessionID }: { sessionID: string }) => {
+        const trouvee = [principale, soeur].find((session) => session.id === sessionID)
+        return { data: trouvee && { title: "Le total", ...trouvee } }
+      },
       create: async (demande: Record<string, unknown>) => {
         if (pannes.creation) throw new Error("moteur injoignable")
         faits.crees.push(demande)
@@ -93,6 +118,8 @@ function hote(pannes: { creation?: boolean; envoi?: boolean } = {}) {
     preference: undefined,
     dossier: () => "/projet/copie",
     ouvrir: async () => annexe.valeur,
+    renvoyer: async (id, fait) => void faits.renvois.push([id, fait]),
+    voir: async () => {},
     repondre: (message) => faits.dits.push(message),
   }
   return { valeur, faits, annexe }
@@ -280,6 +307,139 @@ describe("kua annexe, à l'écran : partir", () => {
   })
 })
 
+/** Les saisies que l'extension connaît : un panneau, la barre latérale et la fenêtre « Agents ». */
+function saisies(
+  montre: { panneau?: string; laterale?: string; agents?: string; jamaisOuverte?: boolean } = {},
+) {
+  const faits: unknown[] = []
+  const recoit = (nom: string, id: string | undefined, ouverte = true) => ({
+    getCurrentSessionId: () => id,
+    canReceiveReviewComments: () => ouverte,
+    waitForReady: async () => {},
+    postMessage: (message: unknown) => void faits.push([nom, message]),
+  })
+  const valeur: Saisies = {
+    panneaux: [[{ reveal: () => void faits.push("panneau devant") }, recoit("panneau", montre.panneau)]],
+    laterale: recoit("laterale", montre.laterale, !montre.jamaisOuverte),
+    montrerLaterale: async () => void faits.push("laterale devant"),
+    agents: {
+      revealSession: async (id) => {
+        if (id !== montre.agents) return false
+        faits.push("agents devant")
+        return true
+      },
+      postMessage: (message) => void faits.push(["agents", message]),
+    },
+  }
+  return { valeur, faits }
+}
+
+const ajout = { type: "appendChatBoxMessage" as const, text: "La réponse" } // as: le type littéral de la page
+const ecrit = { ...ajout, sessionID: "ses_p" }
+
+describe("kua annexe, à l'écran : renvoyer", () => {
+  const sessions = [{ id: "ses_a", annexeDe: "ses_p" }, { id: "ses_p" }]
+
+  it("la vue qui montre la principale reçoit le texte dans sa saisie et passe devant", async () => {
+    const panneau = saisies({ panneau: "ses_p" })
+    await renvoyer("ses_p", ajout, panneau.valeur)
+    expect(panneau.faits).toEqual(["panneau devant", ["panneau", ecrit]])
+
+    const laterale = saisies({ laterale: "ses_p" })
+    await renvoyer("ses_p", ajout, laterale.valeur)
+    expect(laterale.faits).toEqual(["laterale devant", ["laterale", ecrit]])
+
+    const agents = saisies({ agents: "ses_p" })
+    await renvoyer("ses_p", ajout, agents.valeur)
+    expect(agents.faits).toEqual(["agents devant", ["agents", ecrit]])
+  })
+
+  it("principale non affichée : son brouillon dans la barre latérale, aucune vue ne change", async () => {
+    const { valeur, faits } = saisies({ panneau: "ses_a", laterale: "ses_autre" })
+    await renvoyer("ses_p", ajout, valeur)
+    expect(faits).toEqual([["laterale", ecrit]])
+
+    const jamais = saisies({ jamaisOuverte: true })
+    await renvoyer("ses_p", ajout, jamais.valeur)
+    expect(jamais.faits).toEqual(["laterale devant", ["laterale", ecrit]])
+  })
+
+  it("une vue sur l'historique ou les réglages revient à la conversation et reçoit le texte", () => {
+    for (const ou of ["history", "settings"]) {
+      const faits: string[] = []
+      routeChatInput(
+        ajout,
+        ou,
+        () => faits.push("montre"),
+        () => faits.push("renvoie"),
+      )
+      expect(faits).toEqual(["montre", "renvoie"])
+    }
+  })
+
+  it("tout ajout reçu par une vue qui montre une annexe part vers sa principale, sans rien envoyer à l'agent", () => {
+    const vers = (message: Parameters<typeof versLaPrincipale>[0]) => versLaPrincipale(message, sessions, "ses_a")
+    const renvoi = (fait: object) => ({
+      type: "kuaAnnexeRenvoyer",
+      sessionID: "ses_p",
+      ajout: { ...fait, sessionID: "ses_p" },
+    })
+    const contexte = { id: "c", filePath: "a.ts", startLine: 1, endLine: 2, text: "x" }
+    expect(vers(ajout)).toEqual(renvoi(ajout))
+    expect(vers({ type: "appendChatContext", context: contexte })).toEqual(
+      renvoi({ type: "appendChatContext", context: contexte }),
+    )
+    expect(vers({ type: "appendReviewComments", comments: [], autoSend: true })).toEqual(
+      renvoi({ type: "appendReviewComments", comments: [], autoSend: false }),
+    )
+    // « Corriger cette commande » du terminal : ajouté à la saisie, jamais envoyé.
+    expect(vers({ type: "triggerTask", text: "La réponse" })).toEqual(renvoi(ajout))
+    expect(vers({ type: "setChatBoxMessage", text: "rendu" })).toBeUndefined()
+  })
+
+  it("un ajout visant une conversation ordinaire reste là où il arrive", () => {
+    expect(versLaPrincipale(ajout, sessions, "ses_p")).toBeUndefined()
+    expect(versLaPrincipale(ajout, sessions, undefined)).toBeUndefined()
+    // La barre latérale qui montre une annexe reçoit le brouillon de la principale : il ne repart pas.
+    expect(versLaPrincipale(ecrit, sessions, "ses_a")).toBeUndefined()
+  })
+
+  it("l'extension écrit dans la principale puis le dit avec son titre", async () => {
+    const { valeur, faits } = hote()
+    await routerAnnexe({ type: "kuaAnnexeRenvoyer", sessionID: "ses_principale", ajout }, valeur)
+    expect(faits.renvois).toEqual([["ses_principale", ajout]])
+    expect(faits.dits).toEqual([{ type: "kuaAnnexeAjoute", titre: "Le total" }])
+    expect(faits.crees).toEqual([])
+    expect(faits.envois).toEqual([])
+  })
+
+  it("principale effacée : rien n'est écrit ailleurs, l'ajout revient à la vue", async () => {
+    const { valeur, faits } = hote()
+    await routerAnnexe({ type: "kuaAnnexeRenvoyer", sessionID: "ses_partie", ajout }, valeur)
+    expect(faits.renvois).toEqual([])
+    expect(faits.dits).toEqual([{ type: "kuaAnnexeAjoute", ajout }])
+  })
+
+  it("c'est dit avec le titre, en français et en anglais", () => {
+    expect(ajoutDit("fr", "Le total")).toBe("Ajouté à la saisie de « Le total »")
+    expect(ajoutDit("en", "Total")).toBe("Added to the box of “Total”")
+    expect(ajoutDit("fr", undefined)).toContain("conversation principale")
+  })
+
+  it("« Envoyer à l'agent » porte la réponse finie, jamais une réponse en cours", () => {
+    const parts = [
+      { type: "text", id: "un", text: "Je regarde." },
+      { type: "text", id: "deux", text: "Dans total.ts." },
+    ]
+    expect(texteDeLaReponse(parts, "deux")).toBe("Dans total.ts.")
+    expect(texteDeLaReponse(parts, undefined)).toBeUndefined()
+    expect(texteDeLaReponse(parts, "ailleurs")).toBeUndefined()
+    const bouton = source("webview-ui/src/kua/annexe-envoyer.tsx")
+    expect(bouton).toContain("data-kua-annexe-envoyer")
+    expect(source("webview-ui/src/components/chat/TranscriptRow.tsx")).toContain("<EnvoyerALAgent")
+  })
+})
+
 describe("kua annexe, à l'écran : se reconnaître", () => {
   const conversation = (metadata?: Record<string, unknown>) =>
     sessionToWebview({ id: "ses_a", title: "t", time: { created: 0, updated: 0 }, metadata })
@@ -307,11 +467,84 @@ describe("kua annexe, à l'écran : se reconnaître", () => {
     expect(sansAnnexe(undefined)).toBeUndefined()
   })
 
-  it("branchements : ajouter au contexte, navigateur et mémoire évitent l'annexe", () => {
+  it("branchements : navigateur et mémoire évitent l'annexe", () => {
     const extension = source("src/extension.ts")
     expect(extension).toContain("const sessionId = sansAnnexe(activeTabProvider())?.getCurrentSessionId()")
     expect(extension.match(/const target = sansAnnexe\(activeTabProvider\(\)\) \?\? provider/g)).toHaveLength(2)
-    expect(extension).toMatch(/registerCodeActions\([^\n]*sansAnnexe\(activeTabProvider\(\)\)[^\n]*sansAnnexe\(chat\)\)/)
+  })
+
+  it("les questions suivantes gardent le mode « Demander », le modèle et l'effort de la principale", () => {
+    const info = sessionToWebview({
+      id: "ses_a",
+      title: "t",
+      time: { created: 0, updated: 0 },
+      metadata: { "kua.annexeDe": "ses_p" },
+      agent: "ask",
+      model: { providerID: "p", id: "m", variant: "high" },
+    })
+    const pris = { modes: {} as Record<string, string>, modeles: [] as unknown[], efforts: [] as string[] }
+    createSessionRecovery({
+      store: { agentSelections: {}, sessionOverrides: {}, variantSelections: {} },
+      select: (id, agent) => void (pris.modes[id] = agent),
+      pick: (id, agent, model) => pris.modeles.push([id, agent, model]),
+      variant: (_, effort) => pris.efforts.push(effort),
+      agent: () => "ask",
+      names: () => new Set(["ask", "code"]),
+    }).info(info, new Set(["ask", "code"]))
+    expect(pris.modes).toEqual({ ses_a: "ask" })
+    expect(pris.modeles).toEqual([["ses_a", "ask", { providerID: "p", modelID: "m" }]])
+    expect(pris.efforts).toEqual(["high"])
+    // Le mode choisi dans le composeur vide ne passe pas devant.
+    expect(source("webview-ui/src/context/session.tsx")).toMatch(/!store\.agentSelections\[session\.id\] && !session\.annexeDe/)
+    expect(source("webview-ui/agent-manager/AgentManagerApp.tsx")).toContain("annexeAffichee(session.sessions(), id)")
+    expect(source("webview-ui/src/components/chat/PromptInput.tsx")).toContain("session.currentVariant(principale())")
+  })
+
+  it("l'historique nomme la principale, ou dit « une autre conversation » quand elle n'est pas là", () => {
+    const sessions = [{ id: "ses_p", title: "Le total" }]
+    const nommer = (session: { title: string }) => session.title
+    expect(signeACote("fr", sessions, "ses_p", nommer)).toEqual({ texte: "à côté de : Le total", principale: "ses_p" })
+    expect(signeACote("en", sessions, "ses_p", nommer).texte).toBe("beside: Le total")
+    expect(signeACote("fr", sessions, "ses_partie", nommer)).toEqual({ texte: "à côté d'une autre conversation" })
+  })
+
+  it("ouvrir la conversation principale : la vue qui la montre passe devant, sinon un panneau neuf", async () => {
+    const dite = { id: "ses_p", directory: "/projet/copie" } as unknown as Session // as: seul l'identifiant sert
+    const montree = saisies({ panneau: "ses_p" })
+    const neuve = vue()
+    await ouvrirPrincipale(dite, dite.directory, montree.valeur, () => neuve.valeur)
+    expect(montree.faits).toEqual(["panneau devant"])
+    expect(neuve.faits).toEqual([])
+
+    const nulle = saisies()
+    await ouvrirPrincipale(dite, dite.directory, nulle.valeur, () => neuve.valeur)
+    expect(neuve.faits).toEqual([
+      "prete",
+      ["connue", "ses_p"],
+      ["ouverte", "ses_p", "/projet/copie"],
+      { type: "kuaAnnexeSeule" },
+    ])
+  })
+
+  it("les trois refus du moteur sont reconnus, et dits en français avec la conversation principale", () => {
+    const moteur = source("../opencode/src/kua/annexe.ts")
+    const debut = /messageDeRefus = \(geste: Geste\) => `(.*)\$\{REFUS\[geste\]\}`/.exec(moteur)?.[1]
+    const bloc = moteur.slice(moteur.indexOf("const REFUS = {"), moteur.indexOf("export type Geste"))
+    const refus = [...bloc.matchAll(/(\w+): "([^"]+)",/g)]
+    expect(refus.map((un) => un[1])).toEqual(["commande", "ressource", "sousTache"])
+    const phrases = refus.map(([, geste, fin]) => {
+      const erreur = { name: "UnknownError", data: { message: `${debut}${fin}` } }
+      expect(casErreur(erreur)).toBe("annexe")
+      expect(gesteRefuse(erreur.data.message)).toBe(geste)
+      const contexte = { bouton: false, cree: 0, maintenant: 0, geste: gesteRefuse(erreur.data.message) }
+      expect(textesErreur("annexe", { ...contexte, langue: "en" }).phrase).toContain("main conversation")
+      return textesErreur("annexe", { ...contexte, langue: "fr" }).phrase
+    })
+    for (const phrase of phrases) expect(phrase).toContain("conversation principale")
+    expect(new Set(phrases).size).toBe(3)
+    expect(casErreur({ name: "UnknownError", data: { message: "A side conversation, ailleurs" } })).toBe("autre")
+    // Pas de « Réessayer », qui referait le même refus.
+    expect(source("webview-ui/src/kua/carte-erreur.tsx")).toContain('cas() !== "annexe"')
   })
 
   it("« + » et l'historique gardent leur cible : la vue de l'agent n'est pas touchée depuis l'annexe", () => {
