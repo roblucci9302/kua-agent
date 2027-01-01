@@ -518,11 +518,6 @@ export const NewWorktreeDialog: Component<{
 
   const handleSubmit = () => {
     if (!canSubmit()) return
-    // kua_change: `/side` n'a pas de sens ici : c'est dit, rien ne part et le texte reste
-    if (questionACote(prompt().trim()) !== undefined) {
-      showToast({ variant: "error", title: texteKua(locale(), "kua.annexe.copie") ?? "" })
-      return
-    }
     const customBranch = branchName().trim() || undefined
     if (!validBranch(customBranch)) {
       showToast({
@@ -533,6 +528,11 @@ export const NewWorktreeDialog: Component<{
       return
     }
     const draft = prompt().trim()
+    // kua_change: `/side` n'a pas de sens ici : c'est dit, rien ne part et le texte reste
+    if (questionACote(draft) !== undefined) {
+      showToast({ variant: "error", title: texteKua(locale(), "kua.annexe.copie") ?? "" })
+      return
+    }
     if (shouldComposeGoal(goalMode(), draft)) {
       // First step of the two-step goal flow: switch to goal composition and
       // start the session only after the objective is entered.
