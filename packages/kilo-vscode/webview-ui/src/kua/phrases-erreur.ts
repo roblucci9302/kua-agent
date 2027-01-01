@@ -16,6 +16,8 @@ export type ContexteErreur = {
   langue: string
   /** Fuseau d'affichage ; absent : celui de la machine. */
   fuseau?: string
+  /** Le geste qu'une conversation à côté a refusé (cas « annexe »). */
+  geste?: string
 }
 
 /** Les cas dont la phrase change selon que la carte porte un bouton. */
@@ -57,6 +59,7 @@ function textesLimite(contexte: ContexteErreur) {
 export function textesErreur(cas: CasErreur, contexte: ContexteErreur): { titre: string; phrase: string } {
   if (cas === "plafond") return textesLimite(contexte)
   const texte = (cle: string) => texteKua(contexte.langue, `kua.erreur.${cas}.${cle}`) ?? ""
+  if (cas === "annexe") return { titre: texte("titre"), phrase: texte(contexte.geste ?? "commande") }
   const seule = !contexte.bouton && CAS_AVEC_BOUTON.includes(cas)
   return { titre: texte("titre"), phrase: texte(seule ? "phrase.seule" : "phrase") }
 }

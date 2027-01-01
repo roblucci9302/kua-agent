@@ -1,6 +1,7 @@
 import { NamedError } from "@opencode-ai/core/util/error"
 import { ConfigErrorV1 } from "@opencode-ai/core/v1/config/error"
 import { busyMessage, isBusy } from "@/kilocode/database/sqlite-error" // kilocode_change
+import { estRefusDit } from "@/kua/annexe" // kua_change
 import { Cause, Effect } from "effect"
 import { HttpRouter, HttpServerError, HttpServerRespondable, HttpServerResponse } from "effect/unstable/http"
 
@@ -30,6 +31,11 @@ export const errorLayer = HttpRouter.middleware<{ handles: unknown }>()((effect)
         )
       }
       // kilocode_change end
+      // kua_change: start - a refusal of a side conversation is not a server failure: 400, which the editor does not retry
+      if (error instanceof NamedError && estRefusDit(error)) {
+        return Effect.succeed(HttpServerResponse.jsonUnsafe(error.toObject(), { status: 400 }))
+      }
+      // kua_change: end
       if (
         ConfigErrorV1.JsonError.isInstance(error) ||
         ConfigErrorV1.InvalidError.isInstance(error) ||

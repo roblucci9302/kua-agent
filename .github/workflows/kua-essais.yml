@@ -86,7 +86,8 @@ jobs:
         kua menu des modes >=2
         kua envoyer maintenant >=6
         kua annexe, à l'écran : partir >=15
-        kua annexe, à l'écran : se reconnaître >=6
+        kua annexe, à l'écran : renvoyer >=9
+        kua annexe, à l'écran : se reconnaître >=10
         kua sites demandes : ecran >=3
         kua pages web : ecran >=2
         kua raccourci d'approbation >=5
@@ -379,8 +380,10 @@ jobs:
         ./test/kilocode/tool-registry-indexing.test.ts
         ./test/kua/annexe.test.ts
         ./test/kua/second-moteur.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "183"
+        ./test/kua/annexe-refus-serveur.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "184"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
+        kua annexe : refus dit une fois >=2
         kua second moteur : fermé >=2
         kua annexe : écrire >=4
         kua annexe : exécuter >=4

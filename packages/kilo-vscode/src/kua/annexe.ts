@@ -8,6 +8,8 @@ import type { SandboxPreference } from "../services/sandbox-preference"
 import { sandboxSessionMetadata } from "../shared/sandbox-session"
 
 export const COMMANDE_OUVRIR = "kua.annexe.ouvrir"
+export const COMMANDE_RENVOYER = "kua.annexe.renvoyer"
+export const COMMANDE_PRINCIPALE = "kua.annexe.principale"
 const MARQUEUR = "kua_annexe"
 const LIEN = "kua.annexeDe"
 const AGENT = "ask"
@@ -56,7 +58,68 @@ export type Hote = {
   dossier: (sessionID: string) => string
   /** Ouvre l'annexe à côté et rend sa vue. */
   ouvrir: (session: Session, directory: string) => PromiseLike<Vue>
+  /** Ajoute à la saisie de la conversation principale, où qu'elle soit. */
+  renvoyer: (principale: string, ajout: object) => PromiseLike<unknown>
+  /** Montre la conversation principale. */
+  voir: (session: Session, directory: string) => PromiseLike<unknown>
   repondre: (message: unknown) => void
+}
+
+type Recoit = { postMessage: (message: unknown) => void }
+type Vivante = Recoit & {
+  getCurrentSessionId: () => string | undefined
+  /** Faux tant que la vue n'a jamais été ouverte. */
+  canReceiveReviewComments: () => boolean
+  waitForReady: () => Promise<unknown>
+}
+
+/** Les saisies que l'extension connaît : les panneaux, la barre latérale et la fenêtre « Agents ». */
+export type Saisies = {
+  panneaux: Iterable<readonly [{ reveal: () => void }, Vivante]>
+  laterale: Vivante
+  montrerLaterale: () => PromiseLike<unknown>
+  agents: Recoit & { revealSession: (sessionID: string) => Promise<boolean> }
+}
+
+async function laterale(saisies: Saisies, devant: boolean) {
+  if (devant || !saisies.laterale.canReceiveReviewComments()) await saisies.montrerLaterale()
+  await saisies.laterale.waitForReady()
+  return saisies.laterale
+}
+
+/** Fait passer devant la vue qui montre cette conversation, et la rend ; rien si aucune ne la montre. */
+async function devant(sessionID: string, saisies: Saisies): Promise<Recoit | undefined> {
+  const panneau = [...saisies.panneaux].find(([, vue]) => vue.getCurrentSessionId() === sessionID)
+  if (panneau) {
+    panneau[0].reveal()
+    return panneau[1]
+  }
+  if (saisies.laterale.getCurrentSessionId() === sessionID) return laterale(saisies, true)
+  const chezLesAgents = await saisies.agents.revealSession(sessionID).catch((erreur: unknown) => {
+    console.warn("[Kua] conversation à côté, fenêtre « Agents » :", erreur)
+    return false
+  })
+  return chezLesAgents ? saisies.agents : undefined
+}
+
+/**
+ * Ajoute à la saisie de la principale, sans rien envoyer. Aucune vue ne la montre : à son brouillon dans la barre
+ * latérale, qui garde ce qu'elle montre.
+ */
+export async function renvoyer(principale: string, ajout: object, saisies: Saisies): Promise<void> {
+  const vue = (await devant(principale, saisies)) ?? (await laterale(saisies, false))
+  vue.postMessage({ ...ajout, sessionID: principale })
+}
+
+/** La vue qui montre la principale passe devant ; sinon un panneau neuf. */
+export async function ouvrirPrincipale(
+  session: Session,
+  directory: string,
+  saisies: Saisies,
+  neuf: () => Vue,
+): Promise<void> {
+  if (await devant(session.id, saisies)) return
+  await ouvrirACote([], neuf, session, directory)
 }
 
 /**
@@ -163,8 +226,52 @@ async function partir(message: Demande, hote: Hote): Promise<void> {
   }
 }
 
-/** Traite `kuaAnnexe` ; rien pour un autre message. */
+const renvoi = z.object({
+  type: z.literal("kuaAnnexeRenvoyer"),
+  sessionID: identifiant,
+  ajout: z.looseObject({ type: z.enum(["appendChatBoxMessage", "appendChatContext", "appendReviewComments"]) }),
+})
+const voir = z.object({ type: z.literal("kuaAnnexePrincipale"), sessionID: identifiant })
+
+async function lirePrincipale(sessionID: string, hote: Hote) {
+  const client = hote.client()
+  if (!client) return undefined
+  const lu = await client.session
+    .get({ sessionID, directory: hote.dossier(sessionID) }, { throwOnError: true })
+    .catch((erreur: unknown) => {
+      console.warn("[Kua] conversation à côté, principale illisible :", erreur)
+      return undefined
+    })
+  return lu?.data
+}
+
+/** Écrit dans la principale et le dit avec son titre. Sans titre : rien n'a été écrit, l'ajout revient à la vue. */
+async function ajouter({ sessionID, ajout }: z.infer<typeof renvoi>, hote: Hote) {
+  const titre = await lirePrincipale(sessionID, hote)
+    .then(async (principale) => {
+      if (!principale) return undefined
+      await hote.renvoyer(sessionID, ajout)
+      return principale.title
+    })
+    .catch((erreur: unknown) => {
+      console.warn("[Kua] conversation à côté, ajout :", erreur)
+      return undefined
+    })
+  hote.repondre(titre === undefined ? { type: "kuaAnnexeAjoute", ajout } : { type: "kuaAnnexeAjoute", titre })
+}
+
+async function montrer(sessionID: string, hote: Hote) {
+  const principale = await lirePrincipale(sessionID, hote)
+  if (!principale) return hote.repondre({ type: "kuaAnnexeAbsente" })
+  await hote.voir(principale, principale.directory)
+}
+
+/** Traite les messages de la conversation à côté ; rien pour un autre message. */
 export function routerAnnexe(message: unknown, hote: Hote): Promise<void> | undefined {
   const lu = demande.safeParse(message)
-  return lu.success ? partir(lu.data, hote) : undefined
+  if (lu.success) return partir(lu.data, hote)
+  const retour = renvoi.safeParse(message)
+  if (retour.success) return ajouter(retour.data, hote)
+  const vu = voir.safeParse(message)
+  return vu.success ? montrer(vu.data.sessionID, hote) : undefined
 }

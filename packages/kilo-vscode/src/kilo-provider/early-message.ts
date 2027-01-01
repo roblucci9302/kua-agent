@@ -47,7 +47,7 @@ async function routerKua(
   // Réessayer de la carte du serveur absent (M4b-2)
   if (message.type === "kuaRelireModeles") return routerRelireModeles(ctx.kuaRelireModeles)
   // La conversation à côté (`/side`)
-  if (message.type === "kuaAnnexe") {
+  if (message.type.startsWith("kuaAnnexe")) {
     ctx.kuaAnnexe?.(message)
     return true
   }

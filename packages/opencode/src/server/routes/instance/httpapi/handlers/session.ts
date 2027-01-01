@@ -1,4 +1,5 @@
 import { Image } from "@/image/image" // kilocode_change - classify user image validation defects
+import { estRefusDit } from "@/kua/annexe" // kua_change: a refusal of a side conversation is published once
 import { busyMessage, isBusy } from "@/kilocode/database/sqlite-error" // kilocode_change
 import { KiloAttachment } from "@/kilocode/session/attachment" // kilocode_change - synchronous precheck for undecodable attachments
 import { KiloSessionHttpApi } from "@/kilocode/server/httpapi/session-fork" // kilocode_change
@@ -364,6 +365,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
             if (Cause.hasInterruptsOnly(cause)) return Effect.void // kilocode_change - Stop is not an error
             return Effect.gen(function* () {
               const error = Cause.squash(cause)
+              if (estRefusDit(error)) return // kua_change: already published with its sentence, one card per refusal
               // kilocode_change start - keep SQLite lock failures out of local CLI logs
               const busy = isBusy(error)
               if (busy) {

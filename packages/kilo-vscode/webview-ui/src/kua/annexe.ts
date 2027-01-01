@@ -8,6 +8,76 @@ const COMMANDE = /^\/(?:side|btw)(?=\s|$)\s*([\s\S]*)$/
 export const questionACote = (draft: string): string | undefined => COMMANDE.exec(draft)?.[1]
 
 import type { FileAttachment } from "../types/messages/parts"
+import type {
+  AppendChatBoxMessage,
+  AppendChatContextMessage,
+  AppendReviewCommentsMessage,
+  ExtensionMessage,
+} from "../types/messages/extension-messages"
+import { texteKua } from "./textes"
+
+export type Ajout = AppendChatBoxMessage | AppendChatContextMessage | AppendReviewCommentsMessage
+
+export type RenvoiACote = { type: "kuaAnnexeRenvoyer"; sessionID: string; ajout: Ajout }
+
+export const demandeDeRenvoi = (principale: string, ajout: Ajout): RenvoiACote => ({
+  type: "kuaAnnexeRenvoyer",
+  sessionID: principale,
+  ajout: { ...ajout, sessionID: principale },
+})
+
+/** Ce qu'un message ajoute à une saisie. Rien n'est envoyé : une tâche du terminal s'écrit, des notes restent. */
+function ajoutDe(message: ExtensionMessage): Ajout | undefined {
+  if (message.type === "appendChatBoxMessage" || message.type === "triggerTask")
+    return { type: "appendChatBoxMessage", text: message.text }
+  if (message.type === "appendChatContext") return { type: message.type, context: message.context }
+  if (message.type === "appendReviewComments")
+    return { type: message.type, comments: message.comments, autoSend: false }
+  return undefined
+}
+
+/**
+ * La règle de tout ajout : celui qui vise une annexe (la sienne, ou celle que la vue montre) va à sa principale. Rien si
+ * le message n'ajoute rien ou vise une conversation ordinaire : il reste là où il arrive.
+ */
+export function versLaPrincipale(
+  message: ExtensionMessage,
+  sessions: readonly { id: string; annexeDe?: string }[],
+  affichee: string | undefined,
+): RenvoiACote | undefined {
+  const ajout = ajoutDe(message)
+  if (!ajout) return undefined
+  const vise = "sessionID" in message && typeof message.sessionID === "string" ? message.sessionID : affichee
+  const principale = annexeAffichee(sessions, vise)
+  return principale ? demandeDeRenvoi(principale, ajout) : undefined
+}
+
+/** Ce que l'annexe dit après un ajout ; sans titre, la principale n'a pas été trouvée. */
+export function ajoutDit(langue: string, titre: string | undefined): string {
+  if (titre === undefined) return texteKua(langue, "kua.annexe.ajoutRate") ?? ""
+  return (texteKua(langue, "kua.annexe.ajoute") ?? "").replace("{{titre}}", () => titre)
+}
+
+/** Le texte d'une réponse finie, celle qui porte le bouton de copie ; rien pendant qu'elle s'écrit. */
+export function texteDeLaReponse(
+  parts: readonly { id: string; type: string; text?: string }[],
+  copie: string | undefined,
+): string | undefined {
+  return parts.find((part) => part.id === copie && part.type === "text")?.text?.trim()
+}
+
+/** Le signe d'une annexe dans l'historique ; `principale` seulement si elle est dans la liste. */
+export function signeACote<S extends { id: string }>(
+  langue: string,
+  sessions: readonly S[],
+  annexeDe: string,
+  nommer: (session: S) => string,
+): { texte: string; principale?: string } {
+  const trouvee = sessions.find((session) => session.id === annexeDe)
+  if (!trouvee) return { texte: texteKua(langue, "kua.annexe.signe.autre") ?? "" }
+  const nom = nommer(trouvee)
+  return { texte: (texteKua(langue, "kua.annexe.signe") ?? "").replace("{{titre}}", () => nom), principale: annexeDe }
+}
 
 export type Piece = FileAttachment
 

@@ -2055,12 +2055,17 @@ Marqués `kua_change` :
   objectif, ouvre un panneau à côté avec la réponse ; la conversation de l'agent ne change pas. Les pièces jointes et les
   « @ » partent avec la question, les commentaires et passages de code restent. Un échec est dit et le texte revient. Une
   vue qui montre une annexe n'est pas la cible d'« Ajouter au contexte », du navigateur ni de la mémoire ; le mode ne s'y
-  choisit pas. Pas encore : « Envoyer à l'agent », le signe dans l'historique, les refus en français. Ajouté, sous
-  `kilo-vscode/` : `src/kua/annexe.ts`, `webview-ui/src/kua/annexe.ts`. Modifié (`kua_change`) : `esbuild.js` (texte en
-  UTF-8) ; sous `src/` : `extension.ts`, `KiloProvider.ts`, `kilo-provider-utils.ts`, `kilo-provider/early-message.ts` ;
-  sous `webview-ui/` : `src/App.tsx`, `components/chat/PromptInput.tsx`, `components/chat/ChatView.tsx`,
-  `context/local-tabs.tsx`, `hooks/useSlashCommand.ts`, `types/messages/`, `agent-manager/NewWorktreeDialog.tsx`.
-  Essais : `tests/unit/kua/annexe-ecran.test.ts`.
+  choisit pas. « Envoyer à l'agent », sous chaque réponse finie, l'ajoute au brouillon de la principale sans l'envoyer ;
+  tout autre ajout reçu par une vue qui montre une annexe y va aussi (règle unique côté page). L'historique dit « à côté
+  de : … » et ouvre la principale. Les trois refus sont dits en français, une seule carte. Ajouté, sous `kilo-vscode/` :
+  `src/kua/annexe.ts`, `webview-ui/src/kua/annexe.ts`, `webview-ui/src/kua/annexe-envoyer.tsx`. Modifié (`kua_change`) :
+  `esbuild.js` (texte en UTF-8) ; sous `src/` : `extension.ts`, `KiloProvider.ts`, `kilo-provider-utils.ts`,
+  `kilo-provider/early-message.ts` ; sous `webview-ui/` : `src/App.tsx`, `components/chat/PromptInput.tsx`,
+  `components/chat/ChatView.tsx`, `components/chat/TranscriptRow.tsx`, `components/history/SessionList.tsx`,
+  `context/local-tabs.tsx`, `context/session.tsx`, `hooks/useSlashCommand.ts`, `utils/chat-input-route.ts`,
+  `types/messages/`, `agent-manager/NewWorktreeDialog.tsx`, `agent-manager/AgentManagerApp.tsx` ; sous `opencode/src/` :
+  `server/routes/instance/httpapi/handlers/session.ts` et `middleware/error.ts` (un refus publié une fois, réponse 400).
+  Essais : `tests/unit/kua/annexe-ecran.test.ts`, `opencode/test/kua/annexe-refus-serveur.test.ts`.
 - **Second moteur fermé** : le serveur expose aussi `/api/session`, un second moteur de l'amont dont Kua ne se sert pas. Ses
   conversations se lisent ; tout autre geste y est refusé (403), pour toutes les conversations. Le reste de `/api`
   (terminaux, permissions) ne change pas. Ajouté : `opencode/src/kua/second-moteur.ts`. Modifié (`kua_change`) :

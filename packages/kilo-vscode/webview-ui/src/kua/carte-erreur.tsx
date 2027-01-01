@@ -12,7 +12,7 @@ import { useSession } from "../context/session"
 import { useLanguage } from "../context/language"
 import type { AssistantMessage } from "@kilocode/sdk/v2"
 import type { Message } from "../types/messages"
-import { casErreur } from "./erreur"
+import { casErreur, gesteRefuse } from "./erreur"
 import { dateDuMessage, textesErreur } from "./phrases-erreur"
 import { ReessayerErreur, reessayerPossible } from "./reessayer"
 
@@ -31,10 +31,12 @@ export function CarteErreurKua(props: { error: AssistantMessage["error"]; messag
   const language = useLanguage()
   // as : l'erreur du SDK lue sous le type d'erreur du panneau (même forme, nom et données), comme TranscriptRow.
   const cas = createMemo(() => casErreur(props.error as Message["error"]))
+  // Le refus d'une conversation à côté n'a pas de Réessayer : il referait le même.
   const reessayer = () =>
-    cas() !== "autre" && cas() !== "plafond" && !!props.messageID && reessayerPossible(session, props.messageID)
+    cas() !== "autre" && cas() !== "plafond" && cas() !== "annexe" && !!props.messageID && reessayerPossible(session, props.messageID)
   const textes = createMemo(() =>
     textesErreur(cas(), {
+      geste: gesteRefuse((props.error as Message["error"])?.data?.message), // as: même forme, comme pour `cas`
       bouton: reessayer(),
       cree: dateDuMessage(session.messages().find((message) => message.id === props.messageID)),
       maintenant: Date.now(),

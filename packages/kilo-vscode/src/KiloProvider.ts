@@ -208,7 +208,7 @@ import {
 import { stopSessionProcesses } from "./kilo-provider/background-process"
 import { repondreArriere } from "./kua/arriere" // kua_change
 import { sandboxDefault, sandboxSessionMetadata } from "./shared/sandbox-session"
-import { annexeDe, routerAnnexe, COMMANDE_OUVRIR, type Vue } from "./kua/annexe" // kua_change: la conversation à côté
+import { annexeDe, routerAnnexe, COMMANDE_OUVRIR, COMMANDE_RENVOYER, COMMANDE_PRINCIPALE, type Vue } from "./kua/annexe" // kua_change: la conversation à côté
 import { REVERT_ERROR_CODE } from "./shared/revert-error"
 import { SESSION_ROUTE_UNRESOLVED } from "./shared/session-route-error"
 import {
@@ -1459,6 +1459,8 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
               platform: this.opts.platform,
               dossier: (sid) => this.getWorkspaceDirectory(sid),
               ouvrir: (session, directory) => vscode.commands.executeCommand<Vue>(COMMANDE_OUVRIR, session, directory),
+              renvoyer: (principale, ajout) => vscode.commands.executeCommand(COMMANDE_RENVOYER, principale, ajout),
+              voir: (session, directory) => vscode.commands.executeCommand(COMMANDE_PRINCIPALE, session, directory),
               repondre: (reponse) => this.postMessage(reponse),
             }),
           // kua_change: état et arrêt d'une commande en arrière-plan, demandés par sa carte

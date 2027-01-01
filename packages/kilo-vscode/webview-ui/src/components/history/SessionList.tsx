@@ -21,6 +21,8 @@ import { chercherParTitre } from "../../kua/recherche" // kua_change: recherche 
 import { SANS_CONTENU, ajouterContenu, creerRecherche, type Ligne } from "../../kua/recherche-contenu"
 import { texteKua } from "../../kua/textes"
 // kua_change: end
+import { signeACote } from "../../kua/annexe" // kua_change
+import { showToast } from "@kilocode/kilo-ui/toast" // kua_change
 import { formatRelativeDate } from "../../utils/date"
 import type { SessionInfo } from "../../types/messages"
 import { SessionRenameEditor } from "../shared/SessionRenameEditor"
@@ -73,6 +75,16 @@ const SessionList: Component<SessionListProps> = (props) => {
   const rubrique = () =>
     texteKua(language.locale(), contenu().partiel ? "kua.recherche.contenu.partiel" : "kua.recherche.contenu") ?? ""
   const chargee = (id: string) => session.sessions().some((item) => item.id === id)
+  // kua_change: end
+
+  // kua_change: start - une conversation à côté porte le nom de sa principale et sait l'ouvrir
+  const signe = (principale: string) => signeACote(language.locale(), session.sessions(), principale, name)
+  onCleanup(
+    vscode.onMessage((message) => {
+      if (message.type !== "kuaAnnexeAbsente") return
+      showToast({ variant: "error", title: texteKua(language.locale(), "kua.annexe.absente") ?? "" })
+    }),
+  )
   // kua_change: end
 
   const items = createMemo(() => {
@@ -210,6 +222,16 @@ const SessionList: Component<SessionListProps> = (props) => {
             <ContextMenu.Item onSelect={() => session.exportSessionTranscript(item.id)}>
               <ContextMenu.ItemLabel>{language.t("command.session.export")}</ContextMenu.ItemLabel>
             </ContextMenu.Item>
+            {/* kua_change: absent si la principale n'est pas dans la liste */}
+            <Show when={item.annexeDe && signe(item.annexeDe).principale}>
+              {(principale) => (
+                <ContextMenu.Item
+                  onSelect={() => vscode.postMessage({ type: "kuaAnnexePrincipale", sessionID: principale() })}
+                >
+                  <ContextMenu.ItemLabel>{texteKua(language.locale(), "kua.annexe.principale")}</ContextMenu.ItemLabel>
+                </ContextMenu.Item>
+              )}
+            </Show>
             <ContextMenu.Separator />
             <ContextMenu.Item onSelect={() => confirmDelete(item)}>
               <ContextMenu.ItemLabel>{language.t("common.delete")}</ContextMenu.ItemLabel>
@@ -276,6 +298,14 @@ const SessionList: Component<SessionListProps> = (props) => {
               <span data-slot="session-row-excerpt" dir="auto">
                 {s.extrait}
               </span>
+            </Show>
+            {/* kua_change: le signe d'une conversation à côté */}
+            <Show when={s.annexeDe}>
+              {(principale) => (
+                <span data-slot="list-item-description" data-kua-annexe-de={principale()} dir="auto">
+                  {signe(principale()).texte}
+                </span>
+              )}
             </Show>
             <Show when={session.currentSessionID() === s.id}>
               <span class="sr-only">{language.t("session.current")}</span>

@@ -399,11 +399,13 @@ export interface AppendChatBoxMessage {
   type: "appendChatBoxMessage"
   text: string
   browser?: BrowserReference
+  sessionID?: string // kua_change: la conversation dont la saisie reçoit l'ajout ; absente, celle qui est affichée
 }
 
 export interface AppendChatContextMessage {
   type: "appendChatContext"
   context: CodeContext
+  sessionID?: string // kua_change
 }
 
 export interface AppendReviewCommentsMessage {
@@ -2033,6 +2035,8 @@ export type ExtensionMessage =
   | AppendChatBoxMessage
   | import("../../kua/annexe").EchecACote // kua_change: la conversation à côté
   | { type: "kuaAnnexeSeule" } // kua_change
+  | { type: "kuaAnnexeAjoute"; titre?: string; ajout?: import("../../kua/annexe").Ajout } // kua_change
+  | { type: "kuaAnnexeAbsente" } // kua_change
   | AppendChatContextMessage
   | AppendReviewCommentsMessage
   | AppendReviewCommentsToTerminalMessage

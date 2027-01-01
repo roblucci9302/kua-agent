@@ -25,7 +25,18 @@ import { KiloConnectionService } from "./services/cli-backend"
 import { retention } from "./services/task-cleanup/retention"
 import { enregistrerCommandeTerminal } from "./kua/commande-terminal" // kua_change
 import { enregistrerCompletion } from "./kua/completion" // kua_change
-import { ouvrirACote, sansAnnexe, COMMANDE_OUVRIR, type Vue } from "./kua/annexe" // kua_change: la conversation à côté
+// kua_change: start - la conversation à côté
+import {
+  ouvrirACote,
+  ouvrirPrincipale,
+  renvoyer,
+  sansAnnexe,
+  COMMANDE_OUVRIR,
+  COMMANDE_PRINCIPALE,
+  COMMANDE_RENVOYER,
+  type Vue,
+} from "./kua/annexe"
+// kua_change: end
 import { ensureBackendForAutocomplete } from "./services/autocomplete/ensure-backend"
 import { AttentionService, showOSNotification } from "./services/attention"
 import { CaffeinationService } from "./services/caffeination"
@@ -506,6 +517,14 @@ export async function activate(context: vscode.ExtensionContext) {
     return tabProvider
   }
 
+  // kua_change: les saisies où la conversation à côté peut écrire ou renvoyer
+  const saisies = () => ({
+    panneaux: tabPanels,
+    laterale: provider,
+    montrerLaterale: () => vscode.commands.executeCommand("kilo-code.SidebarProvider.focus"),
+    agents: agentManagerProvider,
+  })
+
   // Register serializer so "Open in Tab" restores when VS Code restarts
   context.subscriptions.push(
     vscode.window.registerWebviewPanelSerializer("kilo-code.new.TabPanel", {
@@ -763,6 +782,13 @@ export async function activate(context: vscode.ExtensionContext) {
         directory,
       ),
     ),
+    // kua_change: « Envoyer à l'agent » et « Ouvrir la conversation principale » (src/kua/annexe.ts)
+    vscode.commands.registerCommand(COMMANDE_RENVOYER, (principale: string, ajout: object) =>
+      renvoyer(principale, ajout, saisies()),
+    ),
+    vscode.commands.registerCommand(COMMANDE_PRINCIPALE, (session: Parameters<Vue["registerSession"]>[0], directory: string) =>
+      ouvrirPrincipale(session, directory, saisies(), () => openKiloInNewTab(context, tabPanels, attach)),
+    ),
     vscode.commands.registerCommand("kilo-code.new.openBrowser", () => {
       openBrowserTab()
     }),
@@ -898,8 +924,7 @@ export async function activate(context: vscode.ExtensionContext) {
   )
 
   // Register code actions (editor context menus, terminal context menus, keyboard shortcuts)
-  // kua_change: « Ajouter au contexte » et ses voisins ne visent jamais une conversation à côté
-  registerCodeActions(context, provider, agentManagerProvider, () => sansAnnexe(activeTabProvider()), () => sansAnnexe(chat))
+  registerCodeActions(context, provider, agentManagerProvider, activeTabProvider, () => chat)
   registerTerminalActions(context, provider, agentManagerProvider)
 
   // Register CodeActionProvider (lightbulb quick fixes)

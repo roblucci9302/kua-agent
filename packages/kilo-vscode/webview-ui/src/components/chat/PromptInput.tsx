@@ -1266,13 +1266,19 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     // kua_change: la conversation à côté n'a pas pu s'ouvrir ou recevoir la question : le texte revient
     if (message.type === "kuaAnnexeEchec") annexe.echecRecu(message, composeurACote(message.text))
 
+    // kua_change: start - la seule règle des ajouts : sur une conversation à côté, ils vont à sa principale
+    const renvoi = annexe.versLaPrincipale(message, session.sessions(), session.currentSessionID())
+    if (renvoi) return vscode.postMessage(renvoi)
+    if (message.type === "kuaAnnexeAjoute") ajouteACote(message)
+    // kua_change: end
+
     if (message.type === "setChatBoxMessage") {
       restoreBox(message)
     }
 
-    if (message.type === "appendChatBoxMessage") appendBox(message)
+    if (message.type === "appendChatBoxMessage") appendBox(message, cleDe(message.sessionID)) // kua_change
 
-    if (message.type === "appendChatContext") appendContext(message)
+    if (message.type === "appendChatContext") appendContext(message, cleDe(message.sessionID)) // kua_change
 
     if (message.type === "appendReviewComments") appendReviews(message)
 
@@ -1896,6 +1902,20 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     mention.seedFromText(text())
     if (images.length > 0) imageAttach.replace([...imageAttach.images(), ...images])
   }
+  /** La saisie d'une conversation nommée ; sans nom, celle qui est affichée. */
+  const cleDe = (id: string | undefined) => (id ? scopeDraftKey(boxKey(), sessionDraftKey(id)) : undefined)
+  /** Dit où l'ajout est allé ; sans titre, la principale n'est plus là et l'ajout reste ici : rien n'est perdu. */
+  const ajouteACote = (reponse: Extract<ExtensionMessage, { type: "kuaAnnexeAjoute" }>) => {
+    const ajout = reponse.titre === undefined ? reponse.ajout : undefined
+    if (ajout?.type === "appendChatBoxMessage") appendBox(ajout)
+    if (ajout?.type === "appendChatContext") appendContext(ajout)
+    if (ajout?.type === "appendReviewComments") appendReviews({ ...ajout, sessionID: undefined })
+    const titre = reponse.titre === undefined ? undefined : titreSession(reponse.titre, language.t("command.session.new"))
+    showToast({
+      variant: titre === undefined ? "error" : "success",
+      title: annexe.ajoutDit(language.locale(), titre),
+    })
+  }
   const composeurACote = (draft: string): annexe.Composeur => {
     const affichee = () => session.currentSessionID()
     const principale = () => annexe.principaleAffichee(session.sessions(), affichee() ?? "")
@@ -1905,7 +1925,8 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       pret: () => !isDisabled() && !speech.active() && !gardee.garder(false),
       modele: () => {
         const sel = session.selected(principale())
-        return sel ? { providerID: sel.providerID, modelID: sel.modelID } : undefined
+        const variant = session.currentVariant(principale())
+        return sel ? { providerID: sel.providerID, modelID: sel.modelID, ...(variant ? { variant } : {}) } : undefined
       },
       pieces: (question) => [
         ...mention.parseFileAttachments(question),
