@@ -37,6 +37,34 @@ type Ctx = {
   kuaArriere?: (message: { type: string }) => void // kua_change: état et arrêt d'une commande en arrière-plan
 }
 
+// kua_change: start - les messages propres à Kua
+async function routerKua(
+  message: { type: string; sessionID?: unknown },
+  ctx: Ctx,
+): Promise<boolean | undefined> {
+  // Réessayer de la carte de la panne A, réponse immédiate aux attentes réseau (N6)
+  if (message.type === "kuaReessayerConnexion") return routerReessayerConnexion(message, ctx.kuaReessayerConnexion)
+  // Réessayer de la carte du serveur absent (M4b-2)
+  if (message.type === "kuaRelireModeles") return routerRelireModeles(ctx.kuaRelireModeles)
+  // La conversation à côté (`/side`)
+  if (message.type === "kuaAnnexe") {
+    ctx.kuaAnnexe?.(message)
+    return true
+  }
+  // L'écran de connexion (M6a)
+  if (message.type === "kuaConnexion") {
+    ctx.kuaConnexion?.(message)
+    return true
+  }
+  // État et arrêt d'une commande en arrière-plan
+  if (message.type === "kuaArriere") {
+    ctx.kuaArriere?.(message)
+    return true
+  }
+  return undefined
+}
+// kua_change: end
+
 async function routeBackgroundMessage(
   message: { type: string; sessionID?: unknown; jobID?: unknown; requestID?: unknown },
   ctx: Ctx,
@@ -45,26 +73,9 @@ async function routeBackgroundMessage(
     ctx.caffeination()
     return true
   }
-  // kua_change: Réessayer de la carte de la panne A, réponse immédiate aux attentes réseau (N6) ; ici, pas dans
-  // routeEarlyMessage ni KiloProvider, déjà à la complexité maximale du lint
-  if (message.type === "kuaReessayerConnexion") return routerReessayerConnexion(message, ctx.kuaReessayerConnexion)
-  // kua_change: Réessayer de la carte du serveur absent (M4b-2) ; ici pour la même raison
-  if (message.type === "kuaRelireModeles") return routerRelireModeles(ctx.kuaRelireModeles)
-  // kua_change: la conversation à côté (`/side`) ; ici pour la même raison
-  if (message.type === "kuaAnnexe") {
-    ctx.kuaAnnexe?.(message)
-    return true
-  }
-  // kua_change: l'écran de connexion (M6a) ; ici pour la même raison
-  if (message.type === "kuaConnexion") {
-    ctx.kuaConnexion?.(message)
-    return true
-  }
-  // kua_change: état et arrêt d'une commande en arrière-plan ; ici pour la même raison
-  if (message.type === "kuaArriere") {
-    ctx.kuaArriere?.(message)
-    return true
-  }
+  // kua_change: ici, pas dans routeEarlyMessage ni KiloProvider, déjà à la complexité maximale du lint
+  const deKua = await routerKua(message, ctx)
+  if (deKua !== undefined) return deKua
   if (message.type === "requestSessionBoard" || message.type === "resetSessionBoard") return ctx.board(message)
   if (message.type === "requestBackgroundJobs") {
     if (typeof message.sessionID === "string" && typeof message.requestID === "string") {
