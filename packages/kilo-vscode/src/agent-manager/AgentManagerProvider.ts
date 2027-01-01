@@ -90,7 +90,7 @@ import { createMultiVersion, type MultiVersionHost } from "./provider-multi-vers
 import { handleProjectMessage, routeProjectSession, type ProjectMessageDeps } from "./project/messages"
 import { createProjectWiring, type ProjectWiring } from "./project/wiring"
 import { ProjectScope } from "./project/scope"
-import { revealManagedSession } from "./reveal-session"
+import { resolveManagedSession, revealManagedSession } from "./reveal-session" // kua_change: resolveManagedSession
 import { resolveWorktreeFile } from "./worktree-file-path"
 import type { AgentManagerOutMessage, AgentManagerInMessage } from "./types"
 import type { Host, PanelContext, OutputHandle, Disposable } from "./host"
@@ -1745,6 +1745,13 @@ export class AgentManagerProvider implements Disposable {
       ready: () => this.waitForReady(),
       post: (message) => this.panel?.postMessage(message),
     })
+  }
+
+  /** kua_change: how this panel holds a conversation, without changing what it shows (src/kua/annexe.ts). */
+  public kuaSaisie(sessionId: string): { montre: boolean; boite: string } | undefined {
+    const target = this.panel && resolveManagedSession(this.contexts, this.getSessionDirectories(), sessionId)
+    if (!target) return undefined
+    return { montre: this.activeSessionId === sessionId, boite: `agent-manager:${target.worktreeId ?? "local"}` }
   }
 
   public getWorktreeDirectories(): string[] {

@@ -27,6 +27,8 @@ const demande = z.object({
   sessionID: z.string(),
   text: z.string(),
   draft: z.string(),
+  /** La clé du brouillon de départ, prise à l'envoi et rendue telle quelle avec un échec. */
+  cle: z.string().optional(),
   files: z.array(
     z.object({
       mime: z.string(),
@@ -44,6 +46,8 @@ type Demande = z.infer<typeof demande>
 /** Ce qu'on attend d'une vue de conversation (KiloProvider). */
 export type Vue = {
   kuaAnnexeAffichee: () => boolean
+  /** Faux si la vue est fermée (ou jamais ouverte). */
+  canReceiveReviewComments: () => boolean
   waitForReady: () => Promise<void>
   registerSession: (session: Session) => void
   openSession: (sessionID: string, directory?: string) => Promise<void>
@@ -78,7 +82,11 @@ export type Saisies = {
   panneaux: Iterable<readonly [{ reveal: () => void }, Vivante]>
   laterale: Vivante
   montrerLaterale: () => PromiseLike<unknown>
-  agents: Recoit & { revealSession: (sessionID: string) => Promise<boolean> }
+  agents: Recoit & {
+    /** Comment la fenêtre « Agents » tient la conversation, sans rien y changer ; rien si elle n'est pas à elle. */
+    kuaSaisie: (sessionID: string) => { montre: boolean; boite: string } | undefined
+    openPanel: () => void
+  }
 }
 
 async function laterale(saisies: Saisies, devant: boolean) {
@@ -87,7 +95,10 @@ async function laterale(saisies: Saisies, devant: boolean) {
   return saisies.laterale
 }
 
-/** Fait passer devant la vue qui montre cette conversation, et la rend ; rien si aucune ne la montre. */
+/**
+ * Fait passer devant la vue qui MONTRE cette conversation, et la rend ; rien si aucune ne la montre. La posséder ne
+ * suffit pas : faire changer une vue arrête les processus de la conversation qu'elle quitte.
+ */
 async function devant(sessionID: string, saisies: Saisies): Promise<Recoit | undefined> {
   const panneau = [...saisies.panneaux].find(([, vue]) => vue.getCurrentSessionId() === sessionID)
   if (panneau) {
@@ -95,20 +106,21 @@ async function devant(sessionID: string, saisies: Saisies): Promise<Recoit | und
     return panneau[1]
   }
   if (saisies.laterale.getCurrentSessionId() === sessionID) return laterale(saisies, true)
-  const chezLesAgents = await saisies.agents.revealSession(sessionID).catch((erreur: unknown) => {
-    console.warn("[Kua] conversation à côté, fenêtre « Agents » :", erreur)
-    return false
-  })
-  return chezLesAgents ? saisies.agents : undefined
+  if (!saisies.agents.kuaSaisie(sessionID)?.montre) return undefined
+  saisies.agents.openPanel()
+  return saisies.agents
 }
 
 /**
- * Ajoute à la saisie de la principale, sans rien envoyer. Aucune vue ne la montre : à son brouillon dans la barre
- * latérale, qui garde ce qu'elle montre.
+ * Ajoute à la saisie de la principale, sans rien envoyer. Aucune vue ne la montre : à son brouillon, dans la fenêtre
+ * « Agents » si elle est à elle (sous la clé de sa copie), sinon dans la barre latérale. Aucune vue ne change.
  */
 export async function renvoyer(principale: string, ajout: object, saisies: Saisies): Promise<void> {
-  const vue = (await devant(principale, saisies)) ?? (await laterale(saisies, false))
-  vue.postMessage({ ...ajout, sessionID: principale })
+  const montree = await devant(principale, saisies)
+  const chezLesAgents = saisies.agents.kuaSaisie(principale)
+  const vue = montree ?? (chezLesAgents ? saisies.agents : await laterale(saisies, false))
+  const boite = vue === saisies.agents ? { boite: chezLesAgents?.boite } : {}
+  vue.postMessage({ ...ajout, sessionID: principale, ...boite })
 }
 
 /** La vue qui montre la principale passe devant ; sinon un panneau neuf. */
@@ -143,11 +155,9 @@ export async function ouvrirACote<V extends Vue>(
   return vue
 }
 
-/** La vue, sauf si elle montre une annexe : ce qu'on ajoute à une saisie ou à la mémoire n'y va pas. */
-export function sansAnnexe<T>(vue: T | undefined): T | undefined {
-  const montre = (vue as Partial<Vue> | undefined)?.kuaAnnexeAffichee?.() // as: la fenêtre « Agents » n'a pas cette méthode
-  return montre ? undefined : vue
-}
+/** La conversation visée par un geste de l'éditeur : la principale de celle qui est affichée, sinon elle-même. */
+export const visee = (session: { id: string; metadata?: Record<string, unknown> | null } | null | undefined) =>
+  annexeDe(session?.metadata) ?? session?.id
 
 async function creer(message: Demande, hote: Hote, client: KiloClient) {
   const lire = async (sessionID: string) => {
@@ -181,16 +191,18 @@ async function creer(message: Demande, hote: Hote, client: KiloClient) {
 
 type Raison = "ressource" | "creation" | "envoi"
 
-const echec = (sessionID: string, raison: Raison, text: string, files: Demande["files"]) => ({
+const echec = (sessionID: string, raison: Raison, text: string, files: Demande["files"], cle?: string) => ({
   type: "kuaAnnexeEchec" as const, // as: le type littéral que la page reconnaît
   sessionID,
   raison,
   text,
   files,
+  ...(cle ? { cle } : {}),
 })
 
 async function partir(message: Demande, hote: Hote): Promise<void> {
-  const rendre = (raison: Raison) => hote.repondre(echec(message.sessionID, raison, message.draft, message.files))
+  const rendre = (raison: Raison) =>
+    hote.repondre(echec(message.sessionID, raison, message.draft, message.files, message.cle))
   // Avant de créer : le moteur la refuse aussi, mais la conversation existerait, vide.
   if (message.files.some((file) => file.source?.type === "resource")) return rendre("ressource")
   const client = hote.client()
@@ -222,6 +234,8 @@ async function partir(message: Demande, hote: Hote): Promise<void> {
     )
   } catch (erreur) {
     console.warn("[Kua] conversation à côté, envoi :", erreur)
+    // Panneau fermé entre-temps : la question revient à la conversation de départ, commande comprise.
+    if (!vue.canReceiveReviewComments()) return rendre("envoi")
     vue.postMessage(echec(session.id, "envoi", message.text, message.files))
   }
 }
@@ -233,37 +247,39 @@ const renvoi = z.object({
 })
 const voir = z.object({ type: z.literal("kuaAnnexePrincipale"), sessionID: identifiant })
 
-async function lirePrincipale(sessionID: string, hote: Hote) {
+const ABSENTE = 404
+
+/** La principale, ou pourquoi on ne l'a pas : seule une réponse 404 dit qu'elle n'est plus là. */
+async function lirePrincipale(sessionID: string, hote: Hote): Promise<{ session?: Session; absente?: boolean }> {
   const client = hote.client()
-  if (!client) return undefined
-  const lu = await client.session
-    .get({ sessionID, directory: hote.dossier(sessionID) }, { throwOnError: true })
-    .catch((erreur: unknown) => {
-      console.warn("[Kua] conversation à côté, principale illisible :", erreur)
-      return undefined
-    })
-  return lu?.data
+  if (!client) return {}
+  try {
+    const { data, response } = await client.session.get({ sessionID, directory: hote.dossier(sessionID) })
+    return data ? { session: data } : { absente: response.status === ABSENTE }
+  } catch (erreur) {
+    console.warn("[Kua] conversation à côté, principale illisible :", erreur)
+    return {}
+  }
 }
 
 /** Écrit dans la principale et le dit avec son titre. Sans titre : rien n'a été écrit, l'ajout revient à la vue. */
 async function ajouter({ sessionID, ajout }: z.infer<typeof renvoi>, hote: Hote) {
-  const titre = await lirePrincipale(sessionID, hote)
-    .then(async (principale) => {
-      if (!principale) return undefined
-      await hote.renvoyer(sessionID, ajout)
-      return principale.title
-    })
-    .catch((erreur: unknown) => {
-      console.warn("[Kua] conversation à côté, ajout :", erreur)
-      return undefined
-    })
-  hote.repondre(titre === undefined ? { type: "kuaAnnexeAjoute", ajout } : { type: "kuaAnnexeAjoute", titre })
+  const rendu = { type: "kuaAnnexeAjoute", ajout }
+  const { session, absente } = await lirePrincipale(sessionID, hote)
+  if (!session) return hote.repondre(absente ? { ...rendu, absente } : rendu)
+  try {
+    await hote.renvoyer(sessionID, ajout)
+    hote.repondre({ type: "kuaAnnexeAjoute", titre: session.title })
+  } catch (erreur) {
+    console.warn("[Kua] conversation à côté, ajout :", erreur)
+    hote.repondre(rendu)
+  }
 }
 
 async function montrer(sessionID: string, hote: Hote) {
-  const principale = await lirePrincipale(sessionID, hote)
-  if (!principale) return hote.repondre({ type: "kuaAnnexeAbsente" })
-  await hote.voir(principale, principale.directory)
+  const { session } = await lirePrincipale(sessionID, hote)
+  if (!session) return hote.repondre({ type: "kuaAnnexeAbsente" })
+  await hote.voir(session, session.directory)
 }
 
 /** Traite les messages de la conversation à côté ; rien pour un autre message. */

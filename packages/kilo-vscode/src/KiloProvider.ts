@@ -208,7 +208,7 @@ import {
 import { stopSessionProcesses } from "./kilo-provider/background-process"
 import { repondreArriere } from "./kua/arriere" // kua_change
 import { sandboxDefault, sandboxSessionMetadata } from "./shared/sandbox-session"
-import { annexeDe, routerAnnexe, COMMANDE_OUVRIR, COMMANDE_RENVOYER, COMMANDE_PRINCIPALE, type Vue } from "./kua/annexe" // kua_change: la conversation à côté
+import { annexeDe, visee, routerAnnexe,COMMANDE_OUVRIR, COMMANDE_RENVOYER, COMMANDE_PRINCIPALE, type Vue } from "./kua/annexe" // kua_change: la conversation à côté
 import { REVERT_ERROR_CODE } from "./shared/revert-error"
 import { SESSION_ROUTE_UNRESOLVED } from "./shared/session-route-error"
 import {
@@ -1191,6 +1191,11 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   /** kua_change: does this view show a side conversation (`/side`)? */
   public kuaAnnexeAffichee(): boolean {
     return annexeDe(this.currentSession?.metadata) !== undefined
+  }
+
+  /** kua_change: the conversation an editor gesture aims at; a side one stands for its main one. */
+  public kuaVisee(): string | undefined {
+    return visee(this.currentSession)
   }
 
   public canReceiveReviewComments(): boolean {

@@ -46,15 +46,16 @@ export function versLaPrincipale(
   affichee: string | undefined,
 ): RenvoiACote | undefined {
   const ajout = ajoutDe(message)
-  if (!ajout) return undefined
+  // « Citer » est un geste fait dans l'annexe pour y poser la suite : il reste dans sa saisie.
+  if (!ajout || ("ici" in message && message.ici)) return undefined
   const vise = "sessionID" in message && typeof message.sessionID === "string" ? message.sessionID : affichee
   const principale = annexeAffichee(sessions, vise)
   return principale ? demandeDeRenvoi(principale, ajout) : undefined
 }
 
-/** Ce que l'annexe dit après un ajout ; sans titre, la principale n'a pas été trouvée. */
-export function ajoutDit(langue: string, titre: string | undefined): string {
-  if (titre === undefined) return texteKua(langue, "kua.annexe.ajoutRate") ?? ""
+/** Ce que l'annexe dit après un ajout ; sans titre, il n'a pas eu lieu, et `absente` dit pourquoi. */
+export function ajoutDit(langue: string, titre: string | undefined, absente?: boolean): string {
+  if (titre === undefined) return texteKua(langue, `kua.annexe.${absente ? "ajoutRate" : "ajoutPanne"}`) ?? ""
   return (texteKua(langue, "kua.annexe.ajoute") ?? "").replace("{{titre}}", () => titre)
 }
 
@@ -91,6 +92,8 @@ export type DemandeACote = {
   text: string
   /** Ce qui avait été tapé, commande comprise : rendu tel quel si rien n'est créé. */
   draft: string
+  /** La clé du brouillon de départ, prise à l'envoi. */
+  cle: string
   files: Piece[]
   providerID?: string
   modelID?: string
@@ -103,12 +106,15 @@ export type EchecACote = {
   raison: "ressource" | "creation" | "envoi"
   text: string
   files: Piece[]
+  cle?: string
 }
 
 /** Ce que la saisie prête à ce module. */
 export type Composeur = {
   /** La conversation affichée, si elle existe. */
   conversation: () => string | undefined
+  /** La clé du brouillon affiché. */
+  cle: () => string
   pret: () => boolean
   modele: () => { providerID: string; modelID: string; variant?: string } | undefined
   /** Les images et les « @ » de la question. */
@@ -117,7 +123,7 @@ export type Composeur = {
   joindre: (question: string) => Promise<Piece[] | undefined>
   /** Vide le texte et les pièces parties. Les commentaires et les passages de code restent. */
   vider: () => void
-  rendre: (conversation: string, texte: string, pieces: Piece[]) => void
+  rendre: (conversation: string, texte: string, pieces: Piece[], cle?: string) => void
   envoyer: (demande: DemandeACote) => void
   dire: (cle: string) => void
 }
@@ -125,14 +131,16 @@ export type Composeur = {
 async function partir(sessionID: string, draft: string, text: string, composeur: Composeur): Promise<void> {
   const pieces = composeur.pieces(text)
   const modele = composeur.modele()
+  // Pris avant d'attendre : la fenêtre « Agents » peut changer de copie entre-temps.
+  const cle = composeur.cle()
   // Vidé avant d'attendre : ce qui se tape pendant l'attente n'est pas effacé ensuite.
   composeur.vider()
   const jointes = await composeur.joindre(text)
   if (!jointes) {
-    composeur.rendre(sessionID, draft, pieces)
+    composeur.rendre(sessionID, draft, pieces, cle)
     return composeur.dire("kua.annexe.envoi")
   }
-  composeur.envoyer({ type: "kuaAnnexe", sessionID, text, draft, files: [...pieces, ...jointes], ...modele })
+  composeur.envoyer({ type: "kuaAnnexe", sessionID, text, draft, cle, files: [...pieces, ...jointes], ...modele })
 }
 
 /** Prend `/side` en charge. Rien si le texte n'en est pas un : l'envoi ordinaire continue. */
@@ -149,7 +157,7 @@ export function aCote(draft: string, composeur: Composeur): Promise<void> | unde
 }
 
 export function echecRecu(echec: EchecACote, composeur: Pick<Composeur, "rendre" | "dire">): void {
-  composeur.rendre(echec.sessionID, echec.text, echec.files)
+  composeur.rendre(echec.sessionID, echec.text, echec.files, echec.cle)
   composeur.dire(`kua.annexe.${echec.raison}`)
 }
 

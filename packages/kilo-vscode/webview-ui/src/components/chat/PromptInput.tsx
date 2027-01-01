@@ -1276,11 +1276,12 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       restoreBox(message)
     }
 
-    if (message.type === "appendChatBoxMessage") appendBox(message, cleDe(message.sessionID)) // kua_change
+    if (message.type === "appendChatBoxMessage") appendBox(message, cleDe(message.sessionID, message.boite)) // kua_change
 
-    if (message.type === "appendChatContext") appendContext(message, cleDe(message.sessionID)) // kua_change
+    if (message.type === "appendChatContext") appendContext(message, cleDe(message.sessionID, message.boite)) // kua_change
 
-    if (message.type === "appendReviewComments") appendReviews(message)
+    if (message.type === "appendReviewComments")
+      appendReviews(message, message.boite ? cleDe(message.sessionID, message.boite) : undefined) // kua_change
 
     if (message.type === "triggerTask") {
       if (garderTache(message)) return // kua_change: avant la liste, ou sans aucun modèle (M4b-2)
@@ -1889,8 +1890,8 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
 
   // kua_change: start - la conversation à côté : ce que la saisie prête à src/kua/annexe.ts
   const annexeDeLaVue = () => annexe.annexeAffichee(session.sessions(), session.currentSessionID())
-  const rendreACote = (conversation: string, texte: string, pieces: annexe.Piece[]) => {
-    const key = scopeDraftKey(boxKey(), sessionDraftKey(conversation))
+  const rendreACote = (conversation: string, texte: string, pieces: annexe.Piece[], cle?: string) => {
+    const key = cle ?? scopeDraftKey(boxKey(), sessionDraftKey(conversation))
     appendBox({ type: "appendChatBoxMessage", text: texte }, key)
     const images = pieces
       .filter((piece) => piece.mime.startsWith("image/") && piece.url.startsWith("data:"))
@@ -1902,8 +1903,9 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     mention.seedFromText(text())
     if (images.length > 0) imageAttach.replace([...imageAttach.images(), ...images])
   }
-  /** La saisie d'une conversation nommée ; sans nom, celle qui est affichée. */
-  const cleDe = (id: string | undefined) => (id ? scopeDraftKey(boxKey(), sessionDraftKey(id)) : undefined)
+  /** La saisie d'une conversation nommée ; sans nom, celle qui est affichée. `boite` : sa copie dans « Agents ». */
+  const cleDe = (id: string | undefined, boite = boxKey()) =>
+    id ? scopeDraftKey(boite, sessionDraftKey(id)) : undefined
   /** Dit où l'ajout est allé ; sans titre, la principale n'est plus là et l'ajout reste ici : rien n'est perdu. */
   const ajouteACote = (reponse: Extract<ExtensionMessage, { type: "kuaAnnexeAjoute" }>) => {
     const ajout = reponse.titre === undefined ? reponse.ajout : undefined
@@ -1913,7 +1915,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     const titre = reponse.titre === undefined ? undefined : titreSession(reponse.titre, language.t("command.session.new"))
     showToast({
       variant: titre === undefined ? "error" : "success",
-      title: annexe.ajoutDit(language.locale(), titre),
+      title: annexe.ajoutDit(language.locale(), titre, reponse.absente),
     })
   }
   const composeurACote = (draft: string): annexe.Composeur => {
@@ -1921,6 +1923,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     const principale = () => annexe.principaleAffichee(session.sessions(), affichee() ?? "")
     return {
       conversation: affichee,
+      cle: draftKey,
       // Sans modèle ou déconnecté, l'écran de connexion le dit et le texte reste.
       pret: () => !isDisabled() && !speech.active() && !gardee.garder(false),
       modele: () => {

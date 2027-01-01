@@ -30,7 +30,6 @@ import {
   ouvrirACote,
   ouvrirPrincipale,
   renvoyer,
-  sansAnnexe,
   COMMANDE_OUVRIR,
   COMMANDE_PRINCIPALE,
   COMMANDE_RENVOYER,
@@ -246,8 +245,8 @@ export async function activate(context: vscode.ExtensionContext) {
         if (browserTabProvider.owner && browserBroker.ownedByOther(route.sessionId, browserTabProvider.owner)) return
         const tabs = [...tabPanels.values()]
         const surfaced =
-          provider.getCurrentSessionId() === route.sessionId ||
-          tabs.some((item) => item.getCurrentSessionId() === route.sessionId) ||
+          provider.kuaVisee() === route.sessionId || // kua_change: une annexe affichée vaut sa principale
+          tabs.some((item) => item.kuaVisee() === route.sessionId) || // kua_change
           // Keep an open browser tab's session owned while the user views another
           // session, so switching sessions does not invalidate its live browser.
           browserTabProvider.has(route.sessionId)
@@ -271,7 +270,8 @@ export async function activate(context: vscode.ExtensionContext) {
       reference: (sessionId, value) => {
         const target =
           [...tabPanels.values()].find((item) => item.getCurrentSessionId() === sessionId) ??
-          (provider.getCurrentSessionId() === sessionId ? provider : undefined)
+          // kua_change: sinon la vue dont l'annexe vaut cette conversation ; la page renvoie alors à la principale
+          (provider.getCurrentSessionId() === sessionId ? provider : [...tabPanels.values(), provider].find((item) => item.kuaVisee() === sessionId))
         if (!target) return
         target.postMessage({ type: "appendChatBoxMessage", text: formatBrowserFeedback([value]), browser: value })
       },
@@ -281,7 +281,7 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push({ dispose: () => browserTabProvider.dispose() })
 
   const openBrowserTab = () => {
-    const sessionId = sansAnnexe(activeTabProvider())?.getCurrentSessionId() ?? provider.getCurrentSessionId() // kua_change
+    const sessionId = activeTabProvider()?.kuaVisee() ?? provider.kuaVisee() // kua_change: la principale d'une annexe
     if (!sessionId) {
       void vscode.window.showWarningMessage("Start a session before opening the Integrated Browser.")
       return
@@ -744,20 +744,20 @@ export async function activate(context: vscode.ExtensionContext) {
         await agentManagerProvider.showMemory()
         return
       }
-      const target = sansAnnexe(activeTabProvider()) ?? provider // kua_change: jamais une conversation à côté
+      const target = activeTabProvider() ?? provider
       if (target === provider) await vscode.commands.executeCommand("kilo-code.SidebarProvider.focus")
       await target.waitForReady()
-      await target.showMemory()
+      await target.showMemory(target.kuaVisee()) // kua_change: jamais celle d'une conversation à côté
     }),
     vscode.commands.registerCommand("kilo-code.new.toggleMemory", async () => {
       if (agentManagerProvider.isActive()) {
         await agentManagerProvider.toggleMemory()
         return
       }
-      const target = sansAnnexe(activeTabProvider()) ?? provider // kua_change: jamais une conversation à côté
+      const target = activeTabProvider() ?? provider
       if (target === provider) await vscode.commands.executeCommand("kilo-code.SidebarProvider.focus")
       await target.waitForReady()
-      await target.toggleMemory()
+      await target.toggleMemory(target.kuaVisee()) // kua_change
     }),
     vscode.commands.registerCommand("kilo-code.new.toggleCaffeination", (enabled?: boolean) => {
       const state = awake.getState()
