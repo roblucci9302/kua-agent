@@ -2533,3 +2533,5 @@ reconstruire et réassembler.
   Limites : la taille seule (ni écran tactile, ni identité de téléphone) ; le choix se perd quand le panneau est fermé.
 - Gestionnaire d'agents : « Continue in Cloud » n'est ni proposé ni écouté (essais `tests/unit/kua/sans-nuage-amont.test.ts`). Écarts `kua_change` :
   `webview-ui/agent-manager/ProjectSidebarBody.tsx`, `src/agent-manager/AgentManagerProvider.ts`.
+- Missions (`/goal`) : les six fichiers d'essais de Kilo sont joués par `kua-essais.yml`. `test/kilocode/session/goal.test.ts` y est adapté
+  (`kua_change`) : ses autorisations viennent de l'utilisateur, car un projet ne s'autorise plus ses propres commandes et une tâche répétée demande un accord.

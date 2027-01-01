@@ -71,7 +71,26 @@ const shell = (command?: string) =>
     description: "Check the validation workspace",
   })
 
-const setup = Effect.fnUntraced(function* (cfg: Partial<Config.Info> = {}) {
+// kua_change: start - the permissions of these tests are the user's own. In Kua, a project file cannot allow its own
+// commands, and a repeating task asks first: left in opencode.json, they would wait for an answer that never comes.
+const asUser = (permission: Config.Info["permission"] = {}) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const before = process.env["KILO_CONFIG_CONTENT"]
+      const rules = typeof permission === "string" ? { "*": permission } : permission
+      process.env["KILO_CONFIG_CONTENT"] = JSON.stringify({ permission: { cron_create: "allow", ...rules } })
+      return before
+    }),
+    (before) =>
+      Effect.sync(() => {
+        if (before === undefined) delete process.env["KILO_CONFIG_CONTENT"]
+        else process.env["KILO_CONFIG_CONTENT"] = before
+      }),
+  )
+// kua_change: end
+
+const setup = Effect.fnUntraced(function* ({ permission, ...cfg }: Partial<Config.Info> = {}) { // kua_change
+  yield* asUser(permission) // kua_change
   const llm = yield* TestLLMServer
   const fs = yield* FSUtil.Service
   const instance = yield* TestInstance

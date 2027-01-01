@@ -200,6 +200,7 @@ jobs:
       # Hors liste : test/server/httpapi-exercise/environment.ts, qui n'est pas un essai de bun mais
       # le decor de script/httpapi-exercise.ts.
       ESSAIS_MOTEUR: >-
+        ./test/kilocode/session/goal.test.ts
         ./test/kua/sans-npm.test.ts
         ./test/kua/sonde-reseau.test.ts
         ./test/kua/coupures-moteur.test.ts
@@ -381,7 +382,12 @@ jobs:
         ./test/kua/annexe.test.ts
         ./test/kua/second-moteur.test.ts
         ./test/kua/annexe-refus-serveur.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "184"
+        ./test/kilocode/session/goal-instructions.test.ts
+        ./test/kilocode/session/goal-link.test.ts
+        ./test/kilocode/cli/cmd/run-goal.test.ts
+        ./test/kilocode/cli/cmd/tui/goal.test.tsx
+        ./test/kilocode/tui/goal-sync.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "190"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua annexe : refus dit une fois >=2
         kua second moteur : fermé >=2
