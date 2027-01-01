@@ -329,6 +329,7 @@ jobs:
         ./test/kua/commande-terminal.test.ts
         ./test/kua/accord-coupe.test.ts
         ./test/kua/recall-accord.test.ts
+        ./test/kua/accord-tache-repetee.test.ts
         ./test/kua/reveil-bac.test.ts
         ./test/kua/titre-premier-message.test.ts
         ./test/kua/envoyer-maintenant.test.ts
@@ -387,7 +388,7 @@ jobs:
         ./test/kilocode/cli/cmd/run-goal.test.ts
         ./test/kilocode/cli/cmd/tui/goal.test.tsx
         ./test/kilocode/tui/goal-sync.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "190"
+      FICHIERS_MOTEUR_ATTENDUS: "191"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua annexe : refus dit une fois >=2
         kua second moteur : fermé >=2
@@ -478,6 +479,7 @@ jobs:
         kua envoyer maintenant, moteur >=10
         kua envoyer maintenant, mission >=3
         kua accord d'un travail arrêté >=5
+        kua accord avant une tâche répétée >=4
         kua recherche de l'agent dans les conversations >=3
         kua tâche répétée de l'agent >=5
         kua réveil dans le bac >=3
