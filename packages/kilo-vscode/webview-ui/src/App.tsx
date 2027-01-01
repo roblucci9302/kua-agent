@@ -38,6 +38,7 @@ import type { Message as SDKMessage, Part as SDKPart } from "@kilocode/sdk/v2"
 import { cycleAgent as cycle } from "./context/session-agent"
 import { routeChatInput } from "./utils/chat-input-route"
 import { ouvrirCopie } from "./kua/copie" // kua_change
+import { annexeAffichee } from "./kua/annexe" // kua_change: la conversation à côté
 import "./styles/chat.css"
 
 type ViewType = "newTask" | "history" | "profile" | "settings" | "subAgentViewer"
@@ -363,6 +364,7 @@ const AppContent: Component = () => {
 
   const cycleAgent = (direction: 1 | -1) => {
     const id = session.currentSessionID() ?? tabs?.pending() ?? session.draftSessionID()
+    if (annexeAffichee(session.sessions(), id)) return // kua_change: à côté, le mode ne change pas
     cycle({
       agents: session.agents(),
       scope: id,

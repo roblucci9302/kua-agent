@@ -416,6 +416,9 @@ function getExtensionConfig() {
     outfile: "dist/extension.js",
     metafile: production, // kua_change: le relevé de ce qui pèse (script/kua-differe.js)
     external: ["vscode"],
+    // kua_change: une lettre accentuée s'écrit en deux octets et non quatre ou six ; dist/extension.js approche sa limite
+    // de taille, et Node le lit en UTF-8.
+    charset: "utf8",
     logLevel: "silent",
     plugins: [playwright, unSeulZod, sansTerminal, comptageAPart, ...(watch ? [esbuildProblemMatcherPlugin] : [])], // kua_change
   }

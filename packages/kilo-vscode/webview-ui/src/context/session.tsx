@@ -81,6 +81,7 @@ import {
 } from "./session-utils"
 import { attendDemande } from "../kua/compactage" // kua_change
 import { remettreMessage } from "../kua/copie" // kua_change
+import { gesteRefuse } from "../kua/erreur" // kua_change
 import { Identifier } from "../utils/id"
 import { resolveModelSelection } from "./model-selection"
 import { COMPOSER, getAgentModel, getSelected } from "./session-model-store"
@@ -1171,7 +1172,8 @@ export const SessionProvider: ParentComponent = (props) => {
         if (pendingPicks) setStore("sessionOverrides", session.id, pendingPicks)
         memory.forget(draftID)
         agentDrafts.promote(draftID)
-      } else if (pendingAgent && !store.agentSelections[session.id]) {
+      } else if (pendingAgent && !store.agentSelections[session.id] && !session.annexeDe) {
+        // kua_change: une conversation à côté reste en mode « Demander », quel que soit le mode choisi dans le composeur
         setStore("agentSelections", session.id, pendingAgent)
         setPendingAgentSelection(null)
         memory.forget(COMPOSER)
@@ -1703,11 +1705,13 @@ export const SessionProvider: ParentComponent = (props) => {
       })
     }
 
-    showToast({
-      variant: "error",
-      title: language.t("prompt.toast.promptSendFailed.title") ?? "Failed to send message",
-      description: message.error,
-    })
+    // kua_change: le refus d'une conversation à côté a déjà sa carte, en français ; pas de second avis en anglais
+    if (!gesteRefuse(message.error))
+      showToast({
+        variant: "error",
+        title: language.t("prompt.toast.promptSendFailed.title") ?? "Failed to send message",
+        description: message.error,
+      })
 
     if (!message.sessionID && message.draftID) {
       if (draftSessionID() !== message.draftID) agentDrafts.prune(message.draftID)

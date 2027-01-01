@@ -1804,6 +1804,9 @@ export interface DismissAgentMigrationBannerMessage {
 
 export type WebviewMessage =
   | { type: "kuaEnvoyerMaintenant"; sessionID: string; messageID: string } // kua_change: « Envoyer maintenant »
+  | import("../../kua/annexe").DemandeACote // kua_change: la conversation à côté
+  | import("../../kua/annexe").RenvoiACote // kua_change
+  | { type: "kuaAnnexePrincipale"; sessionID: string } // kua_change
   | import("./agent-manager").BaseUpdateRequest
   | import("./agent-manager").CreatePRRequest // kua_change
   | PRMergeRequest

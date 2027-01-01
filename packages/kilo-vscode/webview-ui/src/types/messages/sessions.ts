@@ -47,6 +47,8 @@ export interface SessionInfo {
   title?: string
   createdAt: string
   updatedAt: string
+  /** kua_change: the main conversation of a side conversation (`/side`). */
+  annexeDe?: string
   /** Agent the server last ran this session with. */
   agent?: string
   /** Model and effort the server last ran this session with; no variant means Default. */

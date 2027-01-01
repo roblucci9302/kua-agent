@@ -1095,8 +1095,51 @@ const TAILLES_ECRAN: Record<Langue, Record<string, string>> = {
   },
 }
 
+// La conversation à côté (`/side`) : ce qui n'a pas pu se faire. Le texte tapé reste ou revient à chaque fois.
+const ANNEXE: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.annexe.sansConversation": "Demande d'abord quelque chose à l'agent : une question à côté part d'une conversation.",
+    "kua.annexe.copie": "Une question à côté part d'une conversation, pas d'ici. Ton texte reste là.",
+    "kua.annexe.ressource": "À côté, une ressource d'un serveur MCP ne peut pas être jointe. Ton texte est revenu dans la saisie.",
+    "kua.annexe.creation": "La conversation à côté n'a pas pu s'ouvrir. Ton texte est revenu dans la saisie.",
+    "kua.annexe.envoi": "Ta question n'est pas partie. Elle est revenue dans la saisie.",
+    "kua.annexe.envoyer": "Envoyer à l'agent",
+    "kua.annexe.ajoute": "Ajouté à la saisie de « {{titre}} »",
+    "kua.annexe.ajoutRate": "La conversation principale n'est plus là : rien ne lui a été ajouté.",
+    "kua.annexe.ajoutPanne": "L'ajout à la conversation principale n'a pas pu se faire : il reste ici.",
+    "kua.annexe.signe": "à côté de : {{titre}}",
+    "kua.annexe.signe.autre": "à côté d'une autre conversation",
+    "kua.annexe.principale": "Ouvrir la conversation principale",
+    "kua.annexe.absente": "La conversation principale n'a pas pu s'ouvrir.",
+    "kua.erreur.annexe.titre": "Impossible à côté",
+    "kua.erreur.annexe.commande": "À côté, on lit et on cherche seulement. Lance cette commande dans la conversation principale.",
+    "kua.erreur.annexe.ressource": "À côté, une ressource d'un serveur MCP ne se joint pas. Joins-la dans la conversation principale.",
+    "kua.erreur.annexe.sousTache": "À côté, aucun autre agent ne démarre. Demande-le dans la conversation principale.",
+  },
+  en: {
+    "kua.annexe.sansConversation": "Ask the agent something first: a side question starts from a conversation.",
+    "kua.annexe.copie": "A side question starts from a conversation, not from here. Your text stays.",
+    "kua.annexe.ressource": "A resource of an MCP server cannot be attached on the side. Your text is back in the box.",
+    "kua.annexe.creation": "The side conversation could not open. Your text is back in the box.",
+    "kua.annexe.envoi": "Your question was not sent. It is back in the box.",
+    "kua.annexe.envoyer": "Send to the agent",
+    "kua.annexe.ajoute": "Added to the box of “{{titre}}”",
+    "kua.annexe.ajoutRate": "The main conversation is gone: nothing was added to it.",
+    "kua.annexe.ajoutPanne": "Adding to the main conversation did not work: it stays here.",
+    "kua.annexe.signe": "beside: {{titre}}",
+    "kua.annexe.signe.autre": "beside another conversation",
+    "kua.annexe.principale": "Open the main conversation",
+    "kua.annexe.absente": "The main conversation could not open.",
+    "kua.erreur.annexe.titre": "Not possible on the side",
+    "kua.erreur.annexe.commande": "On the side, we only read and search. Run this command in the main conversation.",
+    "kua.erreur.annexe.ressource": "On the side, a resource of an MCP server cannot be attached. Attach it in the main conversation.",
+    "kua.erreur.annexe.sousTache": "On the side, no other agent starts. Ask in the main conversation.",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
+    ...ANNEXE.fr,
     // En premier : un texte de Kua pour la même clé l'emporte sur un texte de Kilo réécrit (tutoiement, mots de Kua).
     ...TUTOIEMENT,
     ...VOCABULAIRE,
@@ -1150,6 +1193,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COMPTE.en,
     ...VITESSE.en,
     ...MEMOIRE.en,
+    ...ANNEXE.en,
     ...ACCORDS.en,
     ...PLAN.en,
     ...DURS.en,

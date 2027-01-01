@@ -215,6 +215,7 @@ import { createBrowserPanel } from "./BrowserPanel"
 import "./agent-manager.css"
 import "./agent-manager-review.css"
 import { cycleAgent as cycle } from "../src/context/session-agent"
+import { annexeAffichee } from "../src/kua/annexe" // kua_change
 import { createSidebarScrollPreserver } from "./sidebar-scroll"
 import { PENDING_PREFIX, REVIEW_TAB_ID } from "./tab-ids"
 /** Sidebar selection: LOCAL for local repo, worktree ID for a worktree, or null for an unassigned session. */
@@ -1063,6 +1064,7 @@ const AgentManagerContent: Component = () => {
 
   const cycleAgent = (direction: 1 | -1) => {
     const id = session.currentSessionID() ?? activePendingId()
+    if (annexeAffichee(session.sessions(), id)) return // kua_change: à côté, le mode ne change pas
     cycle({
       agents: session.agents(),
       scope: id,

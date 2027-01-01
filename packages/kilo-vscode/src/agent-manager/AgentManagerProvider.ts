@@ -91,6 +91,7 @@ import { handleProjectMessage, routeProjectSession, type ProjectMessageDeps } fr
 import { createProjectWiring, type ProjectWiring } from "./project/wiring"
 import { ProjectScope } from "./project/scope"
 import { revealManagedSession } from "./reveal-session"
+import { tenue } from "../kua/annexe-agents" // kua_change
 import { resolveWorktreeFile } from "./worktree-file-path"
 import type { AgentManagerOutMessage, AgentManagerInMessage } from "./types"
 import type { Host, PanelContext, OutputHandle, Disposable } from "./host"
@@ -1746,6 +1747,8 @@ export class AgentManagerProvider implements Disposable {
       post: (message) => this.panel?.postMessage(message),
     })
   }
+
+  kuaSaisie = (id: string) => this.panel && tenue(this.contexts, this.getSessionDirectories(), id, this.activeSessionId) // kua_change
 
   public getWorktreeDirectories(): string[] {
     return (

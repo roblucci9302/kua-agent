@@ -33,6 +33,7 @@ import {
   isPendingSend,
   promotePendingDraftDiscard,
 } from "../utils/draft-store"
+import { sansOngletVide } from "../kua/annexe" // kua_change: la conversation à côté
 import { applyPinnedTabs, reorderPinnedTabs, togglePinnedTab } from "../utils/tab-order"
 import { closableRight, closeToRight, sessionCloseDeps } from "../utils/session-close"
 
@@ -237,6 +238,13 @@ export const LocalTabsProvider: ParentComponent = (props) => {
 
   onMount(() => {
     const cleanup = vscode.onMessage((message) => {
+      // kua_change: start - un panneau ouvert pour une conversation à côté ne garde pas d'onglet vide
+      if (message.type === "kuaAnnexeSeule") {
+        const next = sansOngletVide(current(), isPendingTab)
+        if (next) apply(next)
+        return
+      }
+      // kua_change: end
       if (message.type === "openCloudSession") {
         setCloud(message.sessionId)
         return

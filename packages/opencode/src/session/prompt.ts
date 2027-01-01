@@ -105,7 +105,7 @@ import { GoalPolicy } from "@/kilocode/session/goal/policy" // kilocode_change
 import { GoalState } from "@/kilocode/session/goal/state" // kilocode_change
 import { suivreLAvance } from "@/kua/avance" // kua_change
 import { avecListes, refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
-import { consignes, estAnnexe, gesteDe, messageDeRefus, sansAccords, type Geste } from "@/kua/annexe" // kua_change
+import { consignes, estAnnexe, gesteDe, messageDeRefus, refusDit, sansAccords, type Geste } from "@/kua/annexe" // kua_change
 import { devantLaQuestion, principaleDeLaQuestion } from "@/kua/annexe-contexte" // kua_change
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
@@ -215,7 +215,7 @@ export const layer = Layer.effect(
         { sessionID, error: error.toObject() },
         { metadata: { phase: "admission" } },
       )
-      throw error
+      throw refusDit(error)
     })
     // kua_change: end
     // kilocode_change start

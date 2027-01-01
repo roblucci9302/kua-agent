@@ -172,6 +172,15 @@ export type Geste = keyof typeof REFUS
 
 export const messageDeRefus = (geste: Geste) => `A side conversation only reads and searches: ${REFUS[geste]}`
 
+const refusDits = new WeakSet<object>()
+
+/** Un refus déjà publié à l'écran : il ne se republie pas, et le serveur répond 400, que l'éditeur ne retente pas. */
+export function refusDit<E extends object>(erreur: E): E {
+  refusDits.add(erreur)
+  return erreur
+}
+export const estRefusDit = (erreur: unknown) => typeof erreur === "object" && erreur !== null && refusDits.has(erreur)
+
 /** Le geste qu'une question porte en plus de son texte, et qu'une annexe refuse. */
 export function gesteDe(parties: readonly { type: string; source?: object }[]): Geste | undefined {
   if (parties.some(({ type }) => type === "subtask")) return "sousTache"

@@ -124,6 +124,10 @@ export function useSlashCommand(
         open("openModePicker")
       },
     },
+    // kua_change: start - la conversation à côté : la saisie reçoit « /side » puis la question (src/kua/annexe.ts)
+    { name: "side", description: "Ask a question on the side", hints: [] },
+    { name: "btw", description: "Ask a question on the side", hints: [] },
+    // kua_change: end
     {
       name: "variant",
       description: "Switch the reasoning effort",

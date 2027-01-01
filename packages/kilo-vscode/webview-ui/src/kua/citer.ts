@@ -69,7 +69,8 @@ function lireSelection(vue: HTMLElement) {
 }
 
 const versComposeur = (texte: string) =>
-  window.postMessage({ type: "appendChatBoxMessage", text: texte }, window.origin)
+  // `ici` : geste fait dans cette vue, qui reste dans sa saisie même à côté (kua/annexe.ts)
+  window.postMessage({ type: "appendChatBoxMessage", text: texte, ici: true }, window.origin)
 
 /** Pose le bouton « Citer » d'un panneau (`vue`) ; rend de quoi le retirer avec toutes ses écoutes. */
 export function installerCiter(

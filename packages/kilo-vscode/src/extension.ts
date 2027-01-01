@@ -25,6 +25,17 @@ import { KiloConnectionService } from "./services/cli-backend"
 import { retention } from "./services/task-cleanup/retention"
 import { enregistrerCommandeTerminal } from "./kua/commande-terminal" // kua_change
 import { enregistrerCompletion } from "./kua/completion" // kua_change
+// kua_change: start - la conversation à côté
+import {
+  ouvrirACote,
+  ouvrirPrincipale,
+  renvoyer,
+  COMMANDE_OUVRIR,
+  COMMANDE_PRINCIPALE,
+  COMMANDE_RENVOYER,
+  type Vue,
+} from "./kua/annexe"
+// kua_change: end
 import { ensureBackendForAutocomplete } from "./services/autocomplete/ensure-backend"
 import { AttentionService, showOSNotification } from "./services/attention"
 import { CaffeinationService } from "./services/caffeination"
@@ -234,8 +245,8 @@ export async function activate(context: vscode.ExtensionContext) {
         if (browserTabProvider.owner && browserBroker.ownedByOther(route.sessionId, browserTabProvider.owner)) return
         const tabs = [...tabPanels.values()]
         const surfaced =
-          provider.getCurrentSessionId() === route.sessionId ||
-          tabs.some((item) => item.getCurrentSessionId() === route.sessionId) ||
+          provider.kuaVisee() === route.sessionId || // kua_change: une annexe affichée vaut sa principale
+          tabs.some((item) => item.kuaVisee() === route.sessionId) || // kua_change
           // Keep an open browser tab's session owned while the user views another
           // session, so switching sessions does not invalidate its live browser.
           browserTabProvider.has(route.sessionId)
@@ -259,7 +270,8 @@ export async function activate(context: vscode.ExtensionContext) {
       reference: (sessionId, value) => {
         const target =
           [...tabPanels.values()].find((item) => item.getCurrentSessionId() === sessionId) ??
-          (provider.getCurrentSessionId() === sessionId ? provider : undefined)
+          // kua_change: sinon la vue dont l'annexe vaut cette conversation ; la page renvoie alors à la principale
+          (provider.getCurrentSessionId() === sessionId ? provider : [...tabPanels.values(), provider].find((item) => item.kuaVisee() === sessionId))
         if (!target) return
         target.postMessage({ type: "appendChatBoxMessage", text: formatBrowserFeedback([value]), browser: value })
       },
@@ -269,7 +281,7 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push({ dispose: () => browserTabProvider.dispose() })
 
   const openBrowserTab = () => {
-    const sessionId = activeTabProvider()?.getCurrentSessionId() ?? provider.getCurrentSessionId()
+    const sessionId = activeTabProvider()?.kuaVisee() ?? provider.kuaVisee() // kua_change: la principale d'une annexe
     if (!sessionId) {
       void vscode.window.showWarningMessage("Start a session before opening the Integrated Browser.")
       return
@@ -505,6 +517,14 @@ export async function activate(context: vscode.ExtensionContext) {
     return tabProvider
   }
 
+  // kua_change: les saisies où la conversation à côté peut écrire ou renvoyer
+  const saisies = () => ({
+    panneaux: tabPanels,
+    laterale: provider,
+    montrerLaterale: () => vscode.commands.executeCommand("kilo-code.SidebarProvider.focus"),
+    agents: agentManagerProvider,
+  })
+
   // Register serializer so "Open in Tab" restores when VS Code restarts
   context.subscriptions.push(
     vscode.window.registerWebviewPanelSerializer("kilo-code.new.TabPanel", {
@@ -634,11 +654,13 @@ export async function activate(context: vscode.ExtensionContext) {
 
   // Sidebar menus use wrapper commands so this event measures real title button presses,
   // not programmatic opens, shortcuts, or editor title commands.
-  const track = (button: string, command: string) => {
+  // kua_change: `geste` remplace la commande, qui vise le panneau actif : ce bouton agit sur la barre latérale
+  const track = (button: string, command: string, geste?: () => void) => {
     TelemetryProxy.capture(TelemetryEventName.TITLE_BUTTON_CLICKED, {
       button,
       surface: "sidebar_title",
     })
+    if (geste) return geste() // kua_change
     void vscode.commands.executeCommand(command)
   }
 
@@ -647,10 +669,12 @@ export async function activate(context: vscode.ExtensionContext) {
   // Register toolbar button command handlers
   context.subscriptions.push(
     vscode.commands.registerCommand("kilo-code.new.sidebarTitle.plusButtonClicked", () => {
-      track("new_task", "kilo-code.new.plusButtonClicked")
+      const geste = () => provider.postMessage({ type: "action", action: "plusButtonClicked" }) // kua_change
+      track("new_task", "kilo-code.new.plusButtonClicked", geste)
     }),
     vscode.commands.registerCommand("kilo-code.new.sidebarTitle.historyButtonClicked", () => {
-      track("history", "kilo-code.new.historyButtonClicked")
+      const geste = () => provider.postMessage({ type: "action", action: "historyButtonClicked" }) // kua_change
+      track("history", "kilo-code.new.historyButtonClicked", geste)
     }),
     vscode.commands.registerCommand("kilo-code.new.sidebarTitle.agentManagerOpen", () => {
       track("agent_manager", "kilo-code.new.agentManagerOpen")
@@ -727,7 +751,7 @@ export async function activate(context: vscode.ExtensionContext) {
       const target = activeTabProvider() ?? provider
       if (target === provider) await vscode.commands.executeCommand("kilo-code.SidebarProvider.focus")
       await target.waitForReady()
-      await target.showMemory()
+      await target.showMemory(target.kuaVisee()) // kua_change: jamais celle d'une conversation à côté
     }),
     vscode.commands.registerCommand("kilo-code.new.toggleMemory", async () => {
       if (agentManagerProvider.isActive()) {
@@ -737,7 +761,7 @@ export async function activate(context: vscode.ExtensionContext) {
       const target = activeTabProvider() ?? provider
       if (target === provider) await vscode.commands.executeCommand("kilo-code.SidebarProvider.focus")
       await target.waitForReady()
-      await target.toggleMemory()
+      await target.toggleMemory(target.kuaVisee()) // kua_change
     }),
     vscode.commands.registerCommand("kilo-code.new.toggleCaffeination", (enabled?: boolean) => {
       const state = awake.getState()
@@ -751,8 +775,24 @@ export async function activate(context: vscode.ExtensionContext) {
       remoteService.toggle().catch((err) => console.error("[Kilo New] toggleRemote command failed:", err))
     }),
     vscode.commands.registerCommand("kilo-code.new.openInTab", () => {
-      return openKiloInNewTab(context, tabPanels, attach)
+      openKiloInNewTab(context, tabPanels, attach)
     }),
+    // kua_change: la conversation à côté, ouverte aussi pour la fenêtre « Agents » (src/kua/annexe.ts)
+    vscode.commands.registerCommand(COMMANDE_OUVRIR, (session: Parameters<Vue["registerSession"]>[0], directory: string) =>
+      ouvrirACote(
+        tabPanels,
+        () => openKiloInNewTab(context, tabPanels, attach, vscode.ViewColumn.Beside),
+        session,
+        directory,
+      ),
+    ),
+    // kua_change: « Envoyer à l'agent » et « Ouvrir la conversation principale » (src/kua/annexe.ts)
+    vscode.commands.registerCommand(COMMANDE_RENVOYER, (principale: string, ajout: object) =>
+      renvoyer(principale, ajout, saisies()),
+    ),
+    vscode.commands.registerCommand(COMMANDE_PRINCIPALE, (session: Parameters<Vue["registerSession"]>[0], directory: string) =>
+      ouvrirPrincipale(session, directory, saisies(), () => openKiloInNewTab(context, tabPanels, attach)),
+    ),
     vscode.commands.registerCommand("kilo-code.new.openBrowser", () => {
       openBrowserTab()
     }),
@@ -937,11 +977,12 @@ function openKiloInNewTab(
   context: vscode.ExtensionContext,
   tabPanels: Map<vscode.WebviewPanel, KiloProvider>,
   attach: (panel: vscode.WebviewPanel) => KiloProvider,
+  colonne: vscode.ViewColumn = vscode.ViewColumn.Active, // kua_change
 ) {
   const panel = vscode.window.createWebviewPanel(
     "kilo-code.new.TabPanel",
     EXTENSION_DISPLAY_NAME,
-    vscode.ViewColumn.Active,
+    colonne, // kua_change
     {
       enableScripts: true,
       retainContextWhenHidden: true,
@@ -965,6 +1006,7 @@ function openKiloInNewTab(
     null,
     context.subscriptions,
   )
+  return tabProvider // kua_change: la conversation à côté y ouvre la sienne
 }
 
 /**

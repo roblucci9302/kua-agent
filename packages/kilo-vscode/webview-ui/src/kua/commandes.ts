@@ -6,6 +6,8 @@
 /** nom : [anglais d'origine, français, anglais de Kua s'il change]. */
 const DESCRIPTIONS: Record<string, readonly [string, string, string?]> = {
   new: ["Start a new session", "Commencer une nouvelle conversation", "Start a new conversation"],
+  side: ["Ask a question on the side", "Poser une question à côté, sans interrompre l'agent"],
+  btw: ["Ask a question on the side", "Poser une question à côté, sans interrompre l'agent"],
   sessions: ["Switch to another session", "Passer à une autre conversation", "Switch to another conversation"],
   models: ["Switch the AI model", "Changer de modèle"],
   agents: ["Switch the agent mode", "Changer de mode de l'agent"],

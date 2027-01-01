@@ -208,6 +208,7 @@ import {
 import { stopSessionProcesses } from "./kilo-provider/background-process"
 import { repondreArriere } from "./kua/arriere" // kua_change
 import { sandboxDefault, sandboxSessionMetadata } from "./shared/sandbox-session"
+import { annexeDe, visee, routerAnnexe, COMMANDE_OUVRIR, COMMANDE_RENVOYER, COMMANDE_PRINCIPALE, type Vue } from "./kua/annexe" // kua_change: la conversation à côté
 import { REVERT_ERROR_CODE } from "./shared/revert-error"
 import { SESSION_ROUTE_UNRESOLVED } from "./shared/session-route-error"
 import {
@@ -1187,6 +1188,16 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     return this.currentSession?.id ?? undefined
   }
 
+  /** kua_change: does this view show a side conversation (`/side`)? */
+  public kuaAnnexeAffichee(): boolean {
+    return annexeDe(this.currentSession?.metadata) !== undefined
+  }
+
+  /** kua_change: the conversation an editor gesture aims at; a side one stands for its main one. */
+  public kuaVisee(): string | undefined {
+    return visee(this.currentSession)
+  }
+
   public canReceiveReviewComments(): boolean {
     return this.webview !== null
   }
@@ -1445,6 +1456,18 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
               console.error("[Kua] modèles : la relecture a échoué :", e),
             ),
           kuaConnexion: (msg) => kuaConnexion.recevoir(msg), // kua_change: l'écran de connexion (M6a)
+          // kua_change: la conversation à côté (`/side`) ; le panneau s'ouvre par la commande posée dans extension.ts
+          kuaAnnexe: (msg) =>
+            void routerAnnexe(msg, {
+              client: () => this.client,
+              preference: this.connectionService.sandboxPreference,
+              platform: this.opts.platform,
+              dossier: (sid) => this.getWorkspaceDirectory(sid),
+              ouvrir: (session, directory) => vscode.commands.executeCommand<Vue>(COMMANDE_OUVRIR, session, directory),
+              renvoyer: (principale, ajout) => vscode.commands.executeCommand(COMMANDE_RENVOYER, principale, ajout),
+              voir: (session, directory) => vscode.commands.executeCommand(COMMANDE_PRINCIPALE, session, directory),
+              repondre: (reponse) => this.postMessage(reponse),
+            }),
           // kua_change: état et arrêt d'une commande en arrière-plan, demandés par sa carte
           kuaArriere: (msg) =>
             void repondreArriere(this.client?.backgroundProcess, msg, (sid) => this.getWorkspaceDirectory(sid)).then(

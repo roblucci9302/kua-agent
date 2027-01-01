@@ -13,6 +13,7 @@ import { useFeedback } from "../../context/feedback"
 import { AssistantMessage } from "./AssistantMessage"
 import { ErrorDisplay, type ErrorDisplayProps } from "./ErrorDisplay"
 import { VscodeUserMessage } from "./VscodeUserMessage"
+import { EnvoyerALAgent } from "../../kua/annexe-envoyer" // kua_change
 
 interface TranscriptRowViewProps {
   row: TranscriptRow
@@ -125,6 +126,10 @@ export const TranscriptRowView: Component<TranscriptRowViewProps> = (props) => {
                   }),
               }}
             />
+            {/* kua_change: dans une conversation à côté, la réponse finie se renvoie à la principale */}
+            <Show when={!props.readonly}>
+              <EnvoyerALAgent sessionID={row().message.sessionID} parts={row().parts} copie={row().copy} />
+            </Show>
           </div>
         )}
       </Show>

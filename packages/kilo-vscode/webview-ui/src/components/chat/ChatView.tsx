@@ -15,6 +15,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { showToast } from "@kilocode/kilo-ui/toast"
 import { DropdownMenu } from "@kilocode/kilo-ui/dropdown-menu"
 import { TaskHeader } from "./TaskHeader"
+import { annexeAffichee } from "../../kua/annexe" // kua_change: la conversation à côté
 import { MessageList } from "./MessageList"
 import { CiterKua } from "../../kua/citer-bouton" // kua_change
 import { PromptInput } from "./PromptInput"
@@ -417,6 +418,7 @@ export const ChatView: Component<ChatViewProps> = (props) => {
       <TranscriptSearchProvider>
         <div
           class="chat-view"
+          data-kua-annexe={annexeAffichee(session.sessions(), id())} // kua_change: la principale d'une annexe
           data-browser-links={data.browserLinks ? "true" : undefined}
           ref={(node) => {
             node.addEventListener("click", openLink, true)
