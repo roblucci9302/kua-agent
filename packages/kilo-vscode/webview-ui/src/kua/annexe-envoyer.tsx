@@ -22,7 +22,13 @@ export const EnvoyerALAgent: Component<{ sessionID: string; parts: readonly Part
   return (
     <Show when={envoi()}>
       {(demande) => (
-        <Button variant="secondary" size="small" data-kua-annexe-envoyer="" onClick={() => vscode.postMessage(demande())}>
+        <Button
+          variant="secondary"
+          size="small"
+          data-kua-annexe-envoyer=""
+          style={{ width: "fit-content" }}
+          onClick={() => vscode.postMessage(demande())}
+        >
           {texteKua(language.locale(), "kua.annexe.envoyer")}
         </Button>
       )}

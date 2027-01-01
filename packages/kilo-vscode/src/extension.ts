@@ -654,11 +654,13 @@ export async function activate(context: vscode.ExtensionContext) {
 
   // Sidebar menus use wrapper commands so this event measures real title button presses,
   // not programmatic opens, shortcuts, or editor title commands.
-  const track = (button: string, command: string) => {
+  // kua_change: `geste` remplace la commande, qui vise le panneau actif : ce bouton agit sur la barre latérale
+  const track = (button: string, command: string, geste?: () => void) => {
     TelemetryProxy.capture(TelemetryEventName.TITLE_BUTTON_CLICKED, {
       button,
       surface: "sidebar_title",
     })
+    if (geste) return geste() // kua_change
     void vscode.commands.executeCommand(command)
   }
 
@@ -667,10 +669,12 @@ export async function activate(context: vscode.ExtensionContext) {
   // Register toolbar button command handlers
   context.subscriptions.push(
     vscode.commands.registerCommand("kilo-code.new.sidebarTitle.plusButtonClicked", () => {
-      track("new_task", "kilo-code.new.plusButtonClicked")
+      const geste = () => provider.postMessage({ type: "action", action: "plusButtonClicked" }) // kua_change
+      track("new_task", "kilo-code.new.plusButtonClicked", geste)
     }),
     vscode.commands.registerCommand("kilo-code.new.sidebarTitle.historyButtonClicked", () => {
-      track("history", "kilo-code.new.historyButtonClicked")
+      const geste = () => provider.postMessage({ type: "action", action: "historyButtonClicked" }) // kua_change
+      track("history", "kilo-code.new.historyButtonClicked", geste)
     }),
     vscode.commands.registerCommand("kilo-code.new.sidebarTitle.agentManagerOpen", () => {
       track("agent_manager", "kilo-code.new.agentManagerOpen")

@@ -2059,7 +2059,8 @@ Marqués `kua_change` :
   tout autre ajout reçu par une vue qui montre une annexe y va aussi (règle unique côté page), sauf « Citer », fait dans
   l'annexe. Aucune vue ne change : seule une vue qui montre déjà la principale passe devant ; la fenêtre « Agents » qui la
   possède sans la montrer reçoit son brouillon (modifié : `agent-manager/AgentManagerProvider.ts`, `kua/citer.ts`). Un
-  geste de l'éditeur (navigateur, mémoire) vise la principale de la conversation affichée. L'historique dit « à côté
+  geste de l'éditeur (navigateur, mémoire) vise la principale de la conversation affichée. Les boutons « + » et historique
+  de la barre latérale agissent sur elle, plus sur le panneau actif à côté (`extension.ts`). L'historique dit « à côté
   de : … » et ouvre la principale. Les trois refus sont dits en français, une seule carte. Ajouté, sous `kilo-vscode/` :
   `src/kua/annexe.ts`, `webview-ui/src/kua/annexe.ts`, `webview-ui/src/kua/annexe-envoyer.tsx`. Modifié (`kua_change`) :
   `esbuild.js` (texte en UTF-8) ; sous `src/` : `extension.ts`, `KiloProvider.ts`, `kilo-provider-utils.ts`,
