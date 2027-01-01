@@ -15,6 +15,7 @@ import {
   type Saisies,
   type Vue,
 } from "../../../src/kua/annexe"
+import { tenue } from "../../../src/kua/annexe-agents"
 import { sessionToWebview } from "../../../src/kilo-provider-utils"
 import {
   aCote,
@@ -489,6 +490,29 @@ describe("kua annexe, à l'écran : renvoyer", () => {
     await ouvrirPrincipale(dite, dite.directory, ouverte.valeur, () => neuve.valeur)
     expect(ouverte.faits).toEqual([])
     expect(neuve.faits.at(-1)).toEqual({ type: "kuaAnnexeSeule" })
+  })
+
+  it("la fenêtre « Agents » dit ce qu'elle tient : sa copie, et si elle la montre ; rien d'une autre", () => {
+    const etat = {
+      getSession: (id: string) =>
+        id === "ses_copie" ? { worktreeId: "wt" } : id === "ses_local" ? { worktreeId: null } : undefined,
+      getWorktree: () => ({ id: "wt", path: "/projet/copie" }),
+      getWorktrees: () => [],
+    }
+    const projet = { id: "projet", root: "/projet", peekState: () => etat }
+    // as: seules ces deux recherches sont lues
+    const projets = { byDirectory: () => projet, byLiveSession: () => undefined } as unknown as Parameters<typeof tenue>[0]
+    const dossiers = new Map([
+      ["ses_copie", "/projet/copie"],
+      ["ses_local", "/projet"],
+      ["ses_laterale", "/projet"],
+    ])
+    const dit = (id: string, affichee?: string) => tenue(projets, dossiers, id, affichee)
+    expect(dit("ses_copie", "ses_copie")).toEqual({ montre: true, boite: "agent-manager:wt" })
+    expect(dit("ses_copie", "ses_local")).toEqual({ montre: false, boite: "agent-manager:wt" })
+    expect(dit("ses_local")).toEqual({ montre: false, boite: "agent-manager:local" })
+    expect(dit("ses_laterale", "ses_laterale")).toBeUndefined()
+    expect(dit("ses_inconnue")).toBeUndefined()
   })
 
   it("« Citer » dans une annexe reste dans sa saisie", () => {

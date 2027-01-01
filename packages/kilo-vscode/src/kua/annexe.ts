@@ -255,7 +255,7 @@ async function lirePrincipale(sessionID: string, hote: Hote): Promise<{ session?
   if (!client) return {}
   try {
     const { data, response } = await client.session.get({ sessionID, directory: hote.dossier(sessionID) })
-    return data ? { session: data } : { absente: response.status === ABSENTE }
+    return data ? { session: data } : { absente: response?.status === ABSENTE }
   } catch (erreur) {
     console.warn("[Kua] conversation à côté, principale illisible :", erreur)
     return {}

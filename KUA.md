@@ -2062,7 +2062,8 @@ Marqués `kua_change` :
   geste de l'éditeur (navigateur, mémoire) vise la principale de la conversation affichée. Les boutons « + » et historique
   de la barre latérale agissent sur elle, plus sur le panneau actif à côté (`extension.ts`). L'historique dit « à côté
   de : … » et ouvre la principale. Les trois refus sont dits en français, une seule carte. Ajouté, sous `kilo-vscode/` :
-  `src/kua/annexe.ts`, `webview-ui/src/kua/annexe.ts`, `webview-ui/src/kua/annexe-envoyer.tsx`. Modifié (`kua_change`) :
+  `src/kua/annexe.ts`, `src/kua/annexe-agents.ts`, `webview-ui/src/kua/annexe.ts`,
+  `webview-ui/src/kua/annexe-envoyer.tsx`. Modifié (`kua_change`) :
   `esbuild.js` (texte en UTF-8) ; sous `src/` : `extension.ts`, `KiloProvider.ts`, `kilo-provider-utils.ts`,
   `kilo-provider/early-message.ts` ; sous `webview-ui/` : `src/App.tsx`, `components/chat/PromptInput.tsx`,
   `components/chat/ChatView.tsx`, `components/chat/TranscriptRow.tsx`, `components/history/SessionList.tsx`,
