@@ -32,6 +32,7 @@ type Ctx = {
   caffeination: () => void
   kuaReessayerConnexion?: (sessionID: string) => void // kua_change: Réessayer de la carte de la panne A (N6)
   kuaRelireModeles?: () => void // kua_change: Réessayer de la carte du serveur absent (M4b-2)
+  kuaAnnexe?: (message: unknown) => void // kua_change: la conversation à côté (`/side`)
   kuaConnexion?: (message: { type: string; geste?: unknown; adresse?: unknown }) => void // kua_change: l'écran de connexion (M6a)
   kuaArriere?: (message: { type: string }) => void // kua_change: état et arrêt d'une commande en arrière-plan
 }
@@ -49,6 +50,11 @@ async function routeBackgroundMessage(
   if (message.type === "kuaReessayerConnexion") return routerReessayerConnexion(message, ctx.kuaReessayerConnexion)
   // kua_change: Réessayer de la carte du serveur absent (M4b-2) ; ici pour la même raison
   if (message.type === "kuaRelireModeles") return routerRelireModeles(ctx.kuaRelireModeles)
+  // kua_change: la conversation à côté (`/side`) ; ici pour la même raison
+  if (message.type === "kuaAnnexe") {
+    ctx.kuaAnnexe?.(message)
+    return true
+  }
   // kua_change: l'écran de connexion (M6a) ; ici pour la même raison
   if (message.type === "kuaConnexion") {
     ctx.kuaConnexion?.(message)

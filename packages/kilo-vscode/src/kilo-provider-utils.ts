@@ -1,6 +1,7 @@
 import type { Session, Agent, Event, ProviderListResponse } from "@kilocode/sdk/v2/client"
 import type { SyncPayload } from "./services/cli-backend/sdk-sse-adapter"
 import { prettifyError } from "zod/v4"
+import { annexeDe } from "./kua/annexe" // kua_change: la conversation à côté
 import type { CloudSessionMessage, IndexingStatus } from "./services/cli-backend/types"
 import type { PartBatch, PartUpdate } from "./kilo-provider/session-stream-scheduler"
 import type { PartRemove } from "./shared/stream-messages"
@@ -206,7 +207,9 @@ export function sessionToWebview(
   session: Pick<Session, "id" | "parentID" | "title" | "time" | "summary" | "revert" | "metadata" | "agent" | "model">,
 ) {
   const goal = session.metadata?.["kilo.goal"]
+  const principale = annexeDe(session.metadata) // kua_change: la page reconnaît une conversation à côté
   return {
+    ...(principale ? { annexeDe: principale } : {}), // kua_change
     id: session.id,
     parentID: session.parentID ?? null,
     title: session.title,

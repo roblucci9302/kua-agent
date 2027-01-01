@@ -58,6 +58,7 @@ import { PromptSelectors } from "./PromptSelectors"
 import { PromptOverflow, type OverflowItem } from "./PromptOverflow"
 import { fold, reserve } from "./prompt-fold"
 import { montre } from "../../kua/composeur" // kua_change: boutons masqués par Kua
+import * as annexe from "../../kua/annexe" // kua_change: la conversation à côté (`/side`)
 // kua_change: start: M4b-2, et la déconnexion du Gestionnaire d'agents (M6b-3)
 import {
   CarteSansModelesKua,
@@ -529,6 +530,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       const hidden = new Set<string>()
       if (session.variantList(sid()).length === 0) hidden.add("variant")
       if (!sandboxVisible()) hidden.add("sandbox")
+      if (annexe.annexeAffichee(session.sessions(), session.currentSessionID())) hidden.add("agents") // kua_change
       if (props.worktree !== true) hidden.add("review worktree")
       if (!props.onUpdateBase || props.worktree !== true) hidden.add("update-from-base")
       return hidden
@@ -883,9 +885,11 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const canContinue = () => !goal.active() && speech.state() === "idle" && !hasInput() && session.canResume()
   const goalReady = () => !goal.pending() && (!goal.active() || (!enhancing() && !imageAttach.pending()))
   const canSend = () =>
-    sendReady() &&
-    (speech.state() === "recording" ||
-      (!speech.active() && (goal.active() ? goal.ready(text()) : hasInput() || canContinue())))
+    annexe.questionACote(text()) !== undefined // kua_change: `/side` part aussi pendant un accord
+      ? !isDisabled() && !speech.active()
+      : sendReady() &&
+        (speech.state() === "recording" ||
+          (!speech.active() && (goal.active() ? goal.ready(text()) : hasInput() || canContinue())))
   const canSendContinue = () => sendReady() && !speech.active() && canContinue()
   const sendLabel = () => {
     if (props.blocked?.()) return language.t("prompt.action.send.blocked")
@@ -1258,6 +1262,9 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
 
   const unsubscribe = vscode.onMessage((message) => {
     if (handleSandboxMessage(message)) return
+
+    // kua_change: la conversation à côté n'a pas pu s'ouvrir ou recevoir la question : le texte revient
+    if (message.type === "kuaAnnexeEchec") annexe.echecRecu(message, composeurACote(message.text))
 
     if (message.type === "setChatBoxMessage") {
       restoreBox(message)
@@ -1874,11 +1881,80 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   }
   // kua_change end
 
+  // kua_change: start - la conversation à côté : ce que la saisie prête à src/kua/annexe.ts
+  const annexeDeLaVue = () => annexe.annexeAffichee(session.sessions(), session.currentSessionID())
+  const rendreACote = (conversation: string, texte: string, pieces: annexe.Piece[]) => {
+    const key = scopeDraftKey(boxKey(), sessionDraftKey(conversation))
+    appendBox({ type: "appendChatBoxMessage", text: texte }, key)
+    const images = pieces
+      .filter((piece) => piece.mime.startsWith("image/") && piece.url.startsWith("data:"))
+      .map((piece) => ({ id: crypto.randomUUID(), filename: piece.filename ?? "image", mime: piece.mime, dataUrl: piece.url }))
+    if (key !== draftKey()) {
+      if (images.length > 0) imageDrafts.set(key, [...(imageDrafts.get(key) ?? []), ...images])
+      return
+    }
+    mention.seedFromText(text())
+    if (images.length > 0) imageAttach.replace([...imageAttach.images(), ...images])
+  }
+  const composeurACote = (draft: string): annexe.Composeur => {
+    const affichee = () => session.currentSessionID()
+    const principale = () => annexe.principaleAffichee(session.sessions(), affichee() ?? "")
+    return {
+      conversation: affichee,
+      // Sans modèle ou déconnecté, l'écran de connexion le dit et le texte reste.
+      pret: () => !isDisabled() && !speech.active() && !gardee.garder(false),
+      modele: () => {
+        const sel = session.selected(principale())
+        return sel ? { providerID: sel.providerID, modelID: sel.modelID } : undefined
+      },
+      pieces: (question) => [
+        ...mention.parseFileAttachments(question),
+        ...imageAttach.images().map((img) => ({ mime: img.mime, url: img.dataUrl, filename: img.filename })),
+      ],
+      joindre: async (question) => {
+        const id = principale()
+        const lus = await Promise.all([
+          terminal.resolveAttachment(question, id, readTerminalContext(props.terminalContext)),
+          git.resolveAttachment(question, id, ctx()),
+        ]).catch((err: unknown) => {
+          console.warn("[Kua] conversation à côté, pièce non lue :", err)
+          return undefined
+        })
+        if (!lus) return undefined
+        const [duTerminal, deGit] = lus
+        if (hasTerminalMention(question) && !duTerminal) return undefined
+        if (hasGit() && hasGitChangesMention(question) && !deGit) return undefined
+        return [...(duTerminal ? [duTerminal] : []), ...(deGit ? [deGit] : [])]
+      },
+      vider: () => {
+        const key = draftKey()
+        history.append(draft)
+        setText("")
+        imageAttach.clear()
+        mention.closeMention()
+        slash.close()
+        ghost.dismiss()
+        drafts.delete(key)
+        imageDrafts.delete(key)
+        mentionDrafts.delete(key)
+        scrollDrafts.delete(key)
+        pasteDrafts.delete(key)
+        if (textareaRef) textareaRef.style.height = "auto"
+      },
+      rendre: rendreACote,
+      envoyer: (demande) => vscode.postMessage(demande),
+      dire: (cle) => showToast({ variant: "error", title: texteKua(language.locale(), cle) ?? cle }),
+    }
+  }
+  // kua_change: end
+
   const handleSend = async () => {
     // Collapsed pastes are expanded to their full content before anything reads
     // the draft: sending, attachments, slash detection, and history all see the
     // real text, never the placeholder.
     const draft = paste.plainText(text()).trim()
+    // kua_change: `/side` passe avant tout, même en mode objectif, pendant un travail ou un accord
+    if (annexe.aCote(draft, composeurACote(draft))) return
     if (
       !goal.prepare(draft, () => {
         setText("")
@@ -2550,7 +2626,12 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       </div>
       <div class="prompt-input-hint" ref={hintRef}>
         <PromptSelectors
-          agent={<ModeSwitcher sessionID={sid} blocked={props.blocked?.() ?? false} hint={modeHint()} />}
+          agent={
+            // kua_change: à côté, le mode est « Demander » et ne se choisit pas
+            annexeDeLaVue() ? undefined : (
+              <ModeSwitcher sessionID={sid} blocked={props.blocked?.() ?? false} hint={modeHint()} />
+            )
+          }
           model={<ModelSelector sessionID={sid} blocked={props.blocked?.() ?? false} />}
           variant={
             montre("variante") ? ( // kua_change: variante de raisonnement masquée

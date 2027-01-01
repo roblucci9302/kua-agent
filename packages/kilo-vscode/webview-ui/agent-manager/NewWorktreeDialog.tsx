@@ -41,6 +41,8 @@ import {
 } from "./MultiModelSelector"
 import { useLanguage } from "../src/context/language"
 import { titreSession } from "../src/kua/titre" // kua_change: titre par défaut traduit
+import { questionACote } from "../src/kua/annexe" // kua_change: la conversation à côté
+import { texteKua } from "../src/kua/textes" // kua_change
 import { AvisDeconnecteKua, utiliserDeconnecte } from "../src/kua/sans-modeles" // kua_change: M6b-3
 import { useImageAttachments, type ImageAttachment } from "../src/hooks/useImageAttachments"
 import { useSpeechToText } from "../src/components/speech-to-text/useSpeechToText"
@@ -189,7 +191,7 @@ export const NewWorktreeDialog: Component<{
   worktrees?: () => WorktreeReference[]
   mode: ModeRouter
 }> = (props) => {
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage() // kua_change: locale
   const vscode = useVSCode()
   const server = useServer()
   const session = useSession()
@@ -516,6 +518,11 @@ export const NewWorktreeDialog: Component<{
 
   const handleSubmit = () => {
     if (!canSubmit()) return
+    // kua_change: `/side` n'a pas de sens ici : c'est dit, rien ne part et le texte reste
+    if (questionACote(prompt().trim()) !== undefined) {
+      showToast({ variant: "error", title: texteKua(locale(), "kua.annexe.copie") ?? "" })
+      return
+    }
     const customBranch = branchName().trim() || undefined
     if (!validBranch(customBranch)) {
       showToast({

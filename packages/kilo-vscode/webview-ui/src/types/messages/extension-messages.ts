@@ -2031,6 +2031,8 @@ export type ExtensionMessage =
   | AgentManagerSendInitialMessage
   | SetChatBoxMessage
   | AppendChatBoxMessage
+  | import("../../kua/annexe").EchecACote // kua_change: la conversation à côté
+  | { type: "kuaAnnexeSeule" } // kua_change
   | AppendChatContextMessage
   | AppendReviewCommentsMessage
   | AppendReviewCommentsToTerminalMessage

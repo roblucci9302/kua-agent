@@ -1095,8 +1095,27 @@ const TAILLES_ECRAN: Record<Langue, Record<string, string>> = {
   },
 }
 
+// La conversation à côté (`/side`) : ce qui n'a pas pu se faire. Le texte tapé reste ou revient à chaque fois.
+const ANNEXE: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.annexe.sansConversation": "Demande d'abord quelque chose à l'agent : une question à côté part d'une conversation.",
+    "kua.annexe.copie": "Une question à côté part d'une conversation, pas d'ici. Ton texte reste là.",
+    "kua.annexe.ressource": "À côté, une ressource d'un serveur MCP ne peut pas être jointe. Ton texte est revenu dans la saisie.",
+    "kua.annexe.creation": "La conversation à côté n'a pas pu s'ouvrir. Ton texte est revenu dans la saisie.",
+    "kua.annexe.envoi": "Ta question n'est pas partie. Elle est revenue dans la saisie.",
+  },
+  en: {
+    "kua.annexe.sansConversation": "Ask the agent something first: a side question starts from a conversation.",
+    "kua.annexe.copie": "A side question starts from a conversation, not from here. Your text stays.",
+    "kua.annexe.ressource": "A resource of an MCP server cannot be attached on the side. Your text is back in the box.",
+    "kua.annexe.creation": "The side conversation could not open. Your text is back in the box.",
+    "kua.annexe.envoi": "Your question was not sent. It is back in the box.",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
+    ...ANNEXE.fr,
     // En premier : un texte de Kua pour la même clé l'emporte sur un texte de Kilo réécrit (tutoiement, mots de Kua).
     ...TUTOIEMENT,
     ...VOCABULAIRE,
@@ -1150,6 +1169,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COMPTE.en,
     ...VITESSE.en,
     ...MEMOIRE.en,
+    ...ANNEXE.en,
     ...ACCORDS.en,
     ...PLAN.en,
     ...DURS.en,

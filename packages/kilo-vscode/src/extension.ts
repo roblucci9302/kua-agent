@@ -25,6 +25,7 @@ import { KiloConnectionService } from "./services/cli-backend"
 import { retention } from "./services/task-cleanup/retention"
 import { enregistrerCommandeTerminal } from "./kua/commande-terminal" // kua_change
 import { enregistrerCompletion } from "./kua/completion" // kua_change
+import { ouvrirACote, sansAnnexe, COMMANDE_OUVRIR, type Vue } from "./kua/annexe" // kua_change: la conversation à côté
 import { ensureBackendForAutocomplete } from "./services/autocomplete/ensure-backend"
 import { AttentionService, showOSNotification } from "./services/attention"
 import { CaffeinationService } from "./services/caffeination"
@@ -269,7 +270,7 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push({ dispose: () => browserTabProvider.dispose() })
 
   const openBrowserTab = () => {
-    const sessionId = activeTabProvider()?.getCurrentSessionId() ?? provider.getCurrentSessionId()
+    const sessionId = sansAnnexe(activeTabProvider())?.getCurrentSessionId() ?? provider.getCurrentSessionId() // kua_change
     if (!sessionId) {
       void vscode.window.showWarningMessage("Start a session before opening the Integrated Browser.")
       return
@@ -724,7 +725,7 @@ export async function activate(context: vscode.ExtensionContext) {
         await agentManagerProvider.showMemory()
         return
       }
-      const target = activeTabProvider() ?? provider
+      const target = sansAnnexe(activeTabProvider()) ?? provider // kua_change: jamais une conversation à côté
       if (target === provider) await vscode.commands.executeCommand("kilo-code.SidebarProvider.focus")
       await target.waitForReady()
       await target.showMemory()
@@ -734,7 +735,7 @@ export async function activate(context: vscode.ExtensionContext) {
         await agentManagerProvider.toggleMemory()
         return
       }
-      const target = activeTabProvider() ?? provider
+      const target = sansAnnexe(activeTabProvider()) ?? provider // kua_change: jamais une conversation à côté
       if (target === provider) await vscode.commands.executeCommand("kilo-code.SidebarProvider.focus")
       await target.waitForReady()
       await target.toggleMemory()
@@ -751,8 +752,17 @@ export async function activate(context: vscode.ExtensionContext) {
       remoteService.toggle().catch((err) => console.error("[Kilo New] toggleRemote command failed:", err))
     }),
     vscode.commands.registerCommand("kilo-code.new.openInTab", () => {
-      return openKiloInNewTab(context, tabPanels, attach)
+      openKiloInNewTab(context, tabPanels, attach)
     }),
+    // kua_change: la conversation à côté, ouverte aussi pour la fenêtre « Agents » (src/kua/annexe.ts)
+    vscode.commands.registerCommand(COMMANDE_OUVRIR, (session: Parameters<Vue["registerSession"]>[0], directory: string) =>
+      ouvrirACote(
+        tabPanels,
+        () => openKiloInNewTab(context, tabPanels, attach, vscode.ViewColumn.Beside),
+        session,
+        directory,
+      ),
+    ),
     vscode.commands.registerCommand("kilo-code.new.openBrowser", () => {
       openBrowserTab()
     }),
@@ -888,7 +898,8 @@ export async function activate(context: vscode.ExtensionContext) {
   )
 
   // Register code actions (editor context menus, terminal context menus, keyboard shortcuts)
-  registerCodeActions(context, provider, agentManagerProvider, activeTabProvider, () => chat)
+  // kua_change: « Ajouter au contexte » et ses voisins ne visent jamais une conversation à côté
+  registerCodeActions(context, provider, agentManagerProvider, () => sansAnnexe(activeTabProvider()), () => sansAnnexe(chat))
   registerTerminalActions(context, provider, agentManagerProvider)
 
   // Register CodeActionProvider (lightbulb quick fixes)
@@ -937,11 +948,12 @@ function openKiloInNewTab(
   context: vscode.ExtensionContext,
   tabPanels: Map<vscode.WebviewPanel, KiloProvider>,
   attach: (panel: vscode.WebviewPanel) => KiloProvider,
+  colonne: vscode.ViewColumn = vscode.ViewColumn.Active, // kua_change
 ) {
   const panel = vscode.window.createWebviewPanel(
     "kilo-code.new.TabPanel",
     EXTENSION_DISPLAY_NAME,
-    vscode.ViewColumn.Active,
+    colonne, // kua_change
     {
       enableScripts: true,
       retainContextWhenHidden: true,
@@ -965,6 +977,7 @@ function openKiloInNewTab(
     null,
     context.subscriptions,
   )
+  return tabProvider // kua_change: la conversation à côté y ouvre la sienne
 }
 
 /**

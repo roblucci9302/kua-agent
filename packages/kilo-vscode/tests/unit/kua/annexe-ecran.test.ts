@@ -274,7 +274,7 @@ describe("kua annexe, à l'écran : partir", () => {
     const envoi = saisie.slice(saisie.indexOf("const handleSend = async"))
     expect(envoi.indexOf("aCote(draft")).toBeGreaterThan(0)
     expect(envoi.indexOf("aCote(draft")).toBeLessThan(envoi.indexOf("goal.prepare("))
-    expect(saisie).toMatch(/const canSend = \(\) =>\s*questionACote\(/)
+    expect(saisie).toMatch(/const canSend = \(\) =>\s*annexe\.questionACote\(/)
     const boite = source("webview-ui/agent-manager/NewWorktreeDialog.tsx")
     expect(boite.indexOf("questionACote(")).toBeGreaterThan(0)
   })
@@ -311,7 +311,7 @@ describe("kua annexe, à l'écran : se reconnaître", () => {
     const extension = source("src/extension.ts")
     expect(extension).toContain("const sessionId = sansAnnexe(activeTabProvider())?.getCurrentSessionId()")
     expect(extension.match(/const target = sansAnnexe\(activeTabProvider\(\)\) \?\? provider/g)).toHaveLength(2)
-    expect(extension).toMatch(/registerCodeActions\([^\n]*sansAnnexe\(activeTabProvider\(\)\)[^\n]*sansAnnexe\(chat\)/)
+    expect(extension).toMatch(/registerCodeActions\([^\n]*sansAnnexe\(activeTabProvider\(\)\)[^\n]*sansAnnexe\(chat\)\)/)
   })
 
   it("« + » et l'historique gardent leur cible : la vue de l'agent n'est pas touchée depuis l'annexe", () => {
