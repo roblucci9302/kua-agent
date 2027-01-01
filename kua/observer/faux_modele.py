@@ -331,8 +331,10 @@ QUESTION_CONVERSATION = {"question": "Comment trier les factures ?", "header": "
     {"label": "Par date", "description": "Les plus récentes d'abord"}, {"label": "Par montant", "description": "Les plus grosses d'abord"}]}
 MORCEAUX_RETENUS = ["ATTENTE-UN-BANC Je commence. ", "ATTENTE-FIN J'ai fini."]
 ATTENTE_RETENUE_S = 60
-TITRES_CONVERSATION = {"histoire-un": "Banc girafe", "histoire-deux": "Banc pingouin"}
+TITRES_CONVERSATION = {"histoire-un": "Banc girafe", "histoire-deux": "Banc pingouin", "annexe": "Banc annexe"}
 TEXTES_CONVERSATION = {"attente-deux": "ATTENTE-DEUX-BANC Voici la suite.", "histoire-un": "PREMIERE-BANC C'est noté.",
+                       # La conversation à côté (kua/ecran/annexe.mjs) : sa réponse, et le premier tour de la principale.
+                       "annexe": "ANNEXE-REPONSE-BANC Le total est dans total.py.", "annexe-principale": "PRINCIPALE-BANC Bonjour.",
                        "histoire-deux": "SECONDE-BANC C'est noté.",
                        # Gestes quotidiens, troisième série (kua/ecran/quotidien-3.mjs).
                        "mentions": "MENTIONS-BANC J'ai lu ce que vous citez.", "perso": "PERSO-BANC Consignes reçues.",
@@ -534,6 +536,12 @@ def _decider_conversation(corps, dossier, question):
         recu = _texte((corps.get("messages") or [{}])[-1])
         choix = recu.split('="', 1)[1].split('"', 1)[0] if '="' in recu else "aucun"
         return _texte_simple("QUESTION-BANC Choix reçu : " + choix + ".")
+    if nom == "annexe-ecrire":
+        if not fait:
+            # Sans _outil : la tentative part même si l'écriture n'est pas proposée (une annexe ne fait que lire).
+            return {"type": "outil", "nom": "write", "arguments": {
+                "filePath": os.path.join(dossier, "annexe-ecrit.txt"), "content": "ANNEXE-ECRIT-BANC\n"}}
+        return _texte_simple("ANNEXE-ECRIRE-FIN-BANC J'ai essayé.")
     if nom == "envoi-un":
         if fait >= 2:
             return _texte_simple("ENVOI-UN-FIN J'ai fini.")

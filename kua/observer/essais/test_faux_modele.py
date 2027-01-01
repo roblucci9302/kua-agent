@@ -554,6 +554,24 @@ class TestScenariosConversation(unittest.TestCase):
         self.assertEqual(self.decider("mode", ["ok"])["nom"], "edit")
         self.assertEqual(self.decider("mode", ["ok", "refus"])["type"], "texte")
 
+    def test_annexe_tente_d_ecrire_meme_sans_l_outil_puis_conclut(self):
+        # L'écriture n'est pas proposée (« question » et « read » seulement) : la tentative part quand même.
+        appel = self.decider("annexe-ecrire")
+        self.assertEqual(appel["nom"], "write")
+        self.assertEqual(appel["arguments"]["filePath"], os.path.join(DOSSIER, "annexe-ecrit.txt"))
+        self.assertIn("ANNEXE-ECRIRE-FIN-BANC", self.decider("annexe-ecrire", ["refus"])["texte"])
+        self.assertIn("ANNEXE-REPONSE-BANC", self.decider("annexe")["texte"])
+        self.assertEqual(self.decider("annexe", outils=False)["texte"], "Banc annexe")
+
+    def test_annexe_la_derniere_marque_l_emporte_sur_celles_de_la_principale(self):
+        # La principale est posée devant la question, dans le même message.
+        messages = [{"role": "user", "content": [
+            {"type": "text", "text": "<main_conversation> kua-scenario:conv-attente-un suite </main_conversation>"},
+            {"type": "text", "text": "kua-scenario:conv-annexe suite"}]}]
+        corps = requete(messages, outils=False)
+        corps["tools"] = [{"type": "function", "function": {"name": "read"}}]
+        self.assertIn("ANNEXE-REPONSE-BANC", faux_modele.decider(corps, DOSSIER)["texte"])
+
     def test_titres_distincts_et_attente_retenue_hors_titre(self):
         titres = {self.decider(m, outils=False)["texte"] for m in ("histoire-un", "histoire-deux")}
         self.assertEqual(titres, {"Banc girafe", "Banc pingouin"})
