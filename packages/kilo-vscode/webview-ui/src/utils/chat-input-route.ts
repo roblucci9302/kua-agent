@@ -7,7 +7,7 @@ export function routeChatInput(
   post: (message: { type?: string }) => void,
 ) {
   const ajouts = ["triggerTask", "appendChatContext", "appendReviewComments", "appendChatBoxMessage"] // kua_change: le dernier
-  ajouts.push("kuaAnnexeEchec", "kuaAnnexeAjoute") // kua_change: ce que la conversation à côté rend ou dit
+  ajouts.push("kuaAnnexeAjoute") // kua_change: ce que la conversation à côté rend ou dit
   if (!ajouts.includes(message.type ?? "")) return
   if (view === "newTask") return
   show()

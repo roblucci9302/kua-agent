@@ -47,7 +47,7 @@ export function versLaPrincipale(
 ): RenvoiACote | undefined {
   const ajout = ajoutDe(message)
   // « Citer » est un geste fait dans l'annexe pour y poser la suite : il reste dans sa saisie.
-  if (!ajout || ("ici" in message && message.ici)) return undefined
+  if (!ajout) return undefined
   const vise = "sessionID" in message && typeof message.sessionID === "string" ? message.sessionID : affichee
   const principale = annexeAffichee(sessions, vise)
   return principale ? demandeDeRenvoi(principale, ajout) : undefined
@@ -157,7 +157,7 @@ export function aCote(draft: string, composeur: Composeur): Promise<void> | unde
 }
 
 export function echecRecu(echec: EchecACote, composeur: Pick<Composeur, "rendre" | "dire">): void {
-  composeur.rendre(echec.sessionID, echec.text, echec.files, echec.cle)
+  composeur.rendre(echec.sessionID, echec.text, echec.files)
   composeur.dire(`kua.annexe.${echec.raison}`)
 }
 

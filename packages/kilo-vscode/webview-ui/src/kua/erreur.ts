@@ -17,8 +17,7 @@ const DEBUT_REFUS = "A side conversation only reads and searches: "
 const REFUS_ANNEXE: Record<string, string> = {
   "it cannot run a command. Run it in the main conversation.": "commande",
   "it cannot use a resource of an MCP server. Attach it in the main conversation.": "ressource",
-  "it cannot start another agent. Ask in the main conversation.": "sousTache",
-}
+  }
 
 /** Le geste qu'une annexe a refusé ; rien pour tout autre message. */
 export function gesteRefuse(message: unknown): string | undefined {

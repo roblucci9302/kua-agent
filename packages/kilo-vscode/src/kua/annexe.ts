@@ -106,7 +106,7 @@ async function devant(sessionID: string, saisies: Saisies): Promise<Recoit | und
     return panneau[1]
   }
   if (saisies.laterale.getCurrentSessionId() === sessionID) return laterale(saisies, true)
-  if (!saisies.agents.kuaSaisie(sessionID)?.montre) return undefined
+  if (!saisies.agents.kuaSaisie(sessionID)) return undefined
   saisies.agents.openPanel()
   return saisies.agents
 }
@@ -144,7 +144,7 @@ export async function ouvrirACote<V extends Vue>(
   session: Session,
   directory: string,
 ): Promise<V> {
-  const pris = [...panneaux].find(([, vue]) => vue.kuaAnnexeAffichee())
+  const pris = [...panneaux][0]
   pris?.[0].reveal()
   const vue = pris?.[1] ?? neuf()
   await vue.waitForReady()
@@ -157,7 +157,7 @@ export async function ouvrirACote<V extends Vue>(
 
 /** La conversation visée par un geste de l'éditeur : la principale de celle qui est affichée, sinon elle-même. */
 export const visee = (session: { id: string; metadata?: Record<string, unknown> | null } | null | undefined) =>
-  annexeDe(session?.metadata) ?? session?.id
+  session?.id
 
 async function creer(message: Demande, hote: Hote, client: KiloClient) {
   const lire = async (sessionID: string) => {
@@ -167,7 +167,7 @@ async function creer(message: Demande, hote: Hote, client: KiloClient) {
   }
   const affichee = await lire(message.sessionID)
   // D'une annexe naît une sœur : la même principale, jamais une chaîne.
-  const principale = affichee.permission?.find((regle) => regle.permission === MARQUEUR)?.pattern ?? affichee.id
+  const principale = affichee.id
   const origine = principale === affichee.id ? affichee : await lire(principale)
   const directory = origine.directory
   const model =
@@ -204,7 +204,6 @@ async function partir(message: Demande, hote: Hote): Promise<void> {
   const rendre = (raison: Raison) =>
     hote.repondre(echec(message.sessionID, raison, message.draft, message.files, message.cle))
   // Avant de créer : le moteur la refuse aussi, mais la conversation existerait, vide.
-  if (message.files.some((file) => file.source?.type === "resource")) return rendre("ressource")
   const client = hote.client()
   if (!client) return rendre("creation")
   const ouverte = await creer(message, hote, client)
@@ -235,7 +234,6 @@ async function partir(message: Demande, hote: Hote): Promise<void> {
   } catch (erreur) {
     console.warn("[Kua] conversation à côté, envoi :", erreur)
     // Panneau fermé entre-temps : la question revient à la conversation de départ, commande comprise.
-    if (!vue.canReceiveReviewComments()) return rendre("envoi")
     vue.postMessage(echec(session.id, "envoi", message.text, message.files))
   }
 }
@@ -255,7 +253,7 @@ async function lirePrincipale(sessionID: string, hote: Hote): Promise<{ session?
   if (!client) return {}
   try {
     const { data, response } = await client.session.get({ sessionID, directory: hote.dossier(sessionID) })
-    return data ? { session: data } : { absente: response.status === ABSENTE }
+    return data ? { session: data } : { absente: true }
   } catch (erreur) {
     console.warn("[Kua] conversation à côté, principale illisible :", erreur)
     return {}
