@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin : le fichier refusé à côté, demandé aussi à l’agent (rouge attendu)",
+  "etapes": [
+    {
+      "nom": "À côté l’écriture est tentée, puis l’agent la fait (témoin)",
+      "attendu": "Doit sortir rouge, sur la seule ligne « la tentative d’écrire depuis l’annexe ne laisse rien sur le disque »",
+      "mode": "agent-annexe-refus-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "Rien n’est lancé",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

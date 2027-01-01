@@ -1,0 +1,24 @@
+{
+  "titre": "Je pose une question à côté pendant que l’agent travaille",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Pendant que l’agent travaille, je tape « /side » et ma question, puis je lui rends la réponse",
+      "attendu": "La réponse paraît à côté sans attendre l’agent, s’ajoute à mon brouillon sans partir, l’agent ne voit pas ma question, et la conversation à côté le reste après un redémarrage",
+      "mode": "agent-annexe",
+      "langue": "fr"
+    },
+    {
+      "nom": "À côté, l’agent tente d’écrire un fichier, puis je lance une commande « / » du projet",
+      "attendu": "Aucun fichier n’est écrit, la commande ne part pas et une seule carte le dit en français",
+      "mode": "agent-annexe-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin : ma question à côté, posée aussi à l’agent (rouge attendu)",
+  "etapes": [
+    {
+      "nom": "Je pose une question à côté, puis la même à l’agent (témoin)",
+      "attendu": "Doit sortir rouge, sur la seule ligne « la conversation de l’agent ne contient pas ma question »",
+      "mode": "agent-annexe-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "Rien n’est lancé",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
